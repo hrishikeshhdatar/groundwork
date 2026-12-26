@@ -1,0 +1,73 @@
+"""The shapes the AI has to answer in. It labels, reads and writes. It never sees a score and never decides."""
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Function = Literal["people", "marketing", "support", "sales", "product", "engineering", "finance", "operations", "academics", "legal", "clinical", "retail", "quality", "research"]
+Bad = Literal["none", "job_cuts", "death", "health", "family", "scandal", "legal", "breach", "money", "strike", "accident", "politics"]
+
+
+class Claim(BaseModel):
+    doc: str = Field(description="Id of the document")
+    status: Literal["works_there", "leaving", "left", "died", "other_person", "unclear"] = Field(
+        description="What this document says about this person and this company. other_person: same name, somebody else.")
+    role: str = Field("", description="Their job title at this company, as written")
+    quote: str = Field("", description="5 to 30 words from the document that show it, copied exactly")
+    since: str | None = Field(None, description="When they started this job, YYYY-MM or YYYY-MM-DD, only if the document says so")
+    new_role: str = Field("", description="If they left: the new job title")
+    new_company: str = Field("", description="If they left: where they went")
+    private_reason: bool = Field(False, description="True if it says they left because of health, family or another private matter")
+
+
+class IdentityRead(BaseModel):
+    claims: list[Claim]
+
+
+class Found(BaseModel):
+    doc: str = Field(description="Id of the document")
+    quote: str = Field(description="8 to 40 words copied exactly, letter by letter, from the document")
+    kind: Literal["own_words", "they_discussed", "their_action", "their_team", "their_company"] = Field(
+        description="own_words: this person says or writes these words. they_discussed: a talk or podcast they were on, described by the host. "
+                    "their_action: something this person did. their_team: their own department. their_company: the whole company.")
+    headline: str = Field(description="What it says, in at most 12 plain words")
+    functions: list[Function] = Field(description="Departments whose daily work this changes")
+    problem_id: str = Field(description="Id of the one problem we solve that it touches, or none")
+    problem_words: str = Field("", description="The words inside the quote that show that problem, copied exactly. Empty if there are none.")
+    sensitive: Bad = "none"
+    earlier_job: bool = Field(False, description="True if it is about a job they had before this company")
+    years_ago: bool = Field(False, description="True if it only tells how things were years ago")
+    why: str = Field(description="Why it matters to this person now, in at most 20 plain words")
+
+
+class ResearchRead(BaseModel):
+    findings: list[Found]
+
+
+class Line(BaseModel):
+    text: str
+    source: str | None = Field(None, description="Id of the source this sentence states (H… or S…). Null for a guess or a question.")
+
+
+class DraftWritten(BaseModel):
+    subject: str = Field("", description="2 to 6 plain words. Empty for LinkedIn messages and calls.")
+    sentences: list[Line] = Field(description="One entry per sentence. No greeting and no sign-off.")
+
+
+class ColdRead(BaseModel):
+    could_go_to_anyone: bool = Field(description="True if it would still make sense with another name and company")
+    reads_as: Literal["homework", "pitch", "template", "flattery", "creepy"]
+    goes_too_far: str | None = Field(None, description="The sentence that claims more than its source, copied exactly. Null if all hold.")
+    fix: str | None = Field(None, description="The one change that would help most. Null if it's fine.")
+
+
+class Problem(BaseModel):
+    id: str
+    name: str = Field(description="The buyer's problem in their words, at most 12 words")
+    functions: list[Function]
+    signals: list[str] = Field(description="6 to 12 short phrases that people with this problem use in interviews or job ads")
+
+
+class SellerRead(BaseModel):
+    company: str
+    one_line: str = Field(description="What it does in one plain sentence that starts with the product name. Claim no results.")
+    problems: list[Problem]

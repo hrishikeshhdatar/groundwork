@@ -1,0 +1,43 @@
+"""Settings come from the environment, so no key is ever in the code."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_dotenv():
+    f = ROOT / ".env"
+    if f.exists():
+        for line in f.read_text().splitlines():
+            if "=" in line and not line.strip().startswith("#"):
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"\''))
+
+
+load_dotenv()
+
+
+def env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+GEMINI_KEY = env("GEMINI_API_KEY")
+GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.5-flash-lite")     # reads and labels
+GEMINI_WRITER = env("GEMINI_WRITER_MODEL", "gemini-3.8-flash")  # writes and reads cold
+# Any service that speaks the OpenAI chat format, such as Groq, can be used instead.
+OPENAI_KEY, OPENAI_BASE, OPENAI_MODEL = env("OPENAI_API_KEY"), env("OPENAI_BASE_URL", "https://api.groq.com/openai/v1"), env("OPENAI_MODEL")
+TAVILY_KEY = env("TAVILY_API_KEY")
+ON_VERCEL = bool(env("VERCEL"))
+# Vercel can pause a server once it has replied. There, a run is done inside a request that stays open.
+HELD = ON_VERCEL or env("HELD_RUNS") == "1"
+DATABASE_URL = env("DATABASE_URL") or env("POSTGRES_URL")
+SQLITE_PATH = env("SQLITE_PATH", "/tmp/groundwork.db" if ON_VERCEL else str(ROOT / "data" / "groundwork.db"))
+CONTACT = env("CONTACT_EMAIL", "")  # The SEC asks automated readers to say who they are.
+DAILY_LIVE_RUNS = int(env("DAILY_LIVE_RUNS", "60"))
+DESK_LIVE_RUNS = int(env("DESK_LIVE_RUNS", "25"))
+CSV_MAX = int(env("CSV_MAX", "25"))
+SECURE_COOKIE = env("SECURE_COOKIE", "1" if ON_VERCEL else "0") == "1"
+
+HAS_AI = bool(GEMINI_KEY or (OPENAI_KEY and OPENAI_MODEL))
+HAS_SEARCH = bool(TAVILY_KEY)
+PACE = float(env("EXAMPLE_PACE", "0.7"))  # Seconds per step in a saved example, so people can follow it.

@@ -1,0 +1,68 @@
+# The process map
+
+**Input:** a name, job title, company and website. Optional: pasted text, a kind of message.
+**Output:** a checked draft with its evidence, a question for the rep, or a clear "don't write".
+
+```mermaid
+flowchart TD
+  A[Prospect] --> B{May we write?}
+  B -- opted out --> X1[Stop. Nothing is looked up]
+  B -- customer, open deal or already written to --> Q1[Rep decides]
+  B -- clear --> C[Read the team page as a visitor sees it]
+  Q1 --> C
+  C --> D[Ask other sources. Copies of one press release count once]
+  D --> E{Right person?}
+  E -- left --> Q2[Offer the person who has the job now]
+  E -- only one source --> Q3[Rep confirms or drops]
+  E -- died --> X2[Stop. Take them off the list]
+  E -- confirmed --> F[Collect hooks from every level]
+  Q3 --> F
+  F --> G{Exact words, right person, current job, dated, recent?}
+  G -- no --> T[Turned down, reason shown]
+  G -- yes --> H{Decent, about their job, leads to what we sell, 60 points or more?}
+  H -- no --> T
+  H -- none left --> X3[Write nothing. Rep can paste something]
+  H -- yes --> I[Best hook, suggested channel]
+  I --> J[AI writes]
+  J --> K{Code checks, then a cold read}
+  K -- fails once --> J
+  K --> L[Rep edits, approves or turns down]
+```
+
+## The decisions and why
+
+**Identity starts from the company.** Searching for a name mixes up people. Starting from the website removes most of that.
+
+**Hidden names don't count.** On 27 December 2026 the Freshworks leadership page still had several former leaders in its code, in pop-ups no visitor can open. A tool that searches the page for a name would say they still work there.
+
+**Two sources, and one must be independent.** The company's site and its press releases are one voice. An article that shares half its word runs with another is a copy.
+
+**A failed search is not an empty search.** If search is down, the run stops and says so. It never says "nothing found" about a person because our own tool failed.
+
+**A quote must keep its "not".** "We have fixed the backlog" can be word for word on the page and still be false, if the page says "I can't say we have fixed the backlog". Code reads the whole sentence around each quote.
+
+**Either reader can raise a departure.** The AI and a plain rule both look for "stepped down", "has left" and so on. One is enough, because writing to somebody who left is the costliest mistake. The rule checks which company was left, so "former Google executive Jo Park joins Acme" is not a departure from Acme.
+
+**The oldest date wins.** A search engine's date can be the day a page was last touched. The page itself is asked too.
+
+**Hooks are compared across levels.** A fresh team signal can beat an old podcast.
+
+| Level | Example | Oldest allowed |
+| --- | --- | --- |
+| Their own words | An interview | 12 months |
+| Something they spoke about | A podcast, in the host's words | 12 months |
+| Something they did | A launch, a new role | 9 months |
+| Their team | A job ad | 4 months |
+| Their company | A funding round | 6 months |
+
+**Points.** Relevance to their job 30, link to what we sell 30, how personal 25, how fresh 15. At least 60 to write. The AI never sees the points. It only labels, and code checks the labels: "own words" needs an "I" or "we" and the person's name nearby.
+
+**Bad news.** Job cuts, deaths, health, family, scandals, lawsuits, breaches, money trouble and accidents are never a reason to write. For 90 days they also ban words from any other message. After job cuts, that includes "efficiency" and "lean". A business challenge the company talks about openly is fine.
+
+**A guess has to look like a guess.** A sentence about the reader with no source is blocked unless it's worded as a guess or a question. So are links, unfilled blanks, and percentages or big numbers the source doesn't have. This also stops a message written by an AI that a hostile page has misled.
+
+**Facts expire.** A live draft can't be approved after 7 days without a fresh check. An opt-out is checked again at approval and at export. A second first message to the same person within 60 days is questioned.
+
+**When the AI is full or down,** the second Gemini model takes over, then any other service that's set up. A step that hangs is stopped, and "Try again" carries on from that step.
+
+**Channel.** A strong personal hook gets an email. A team signal gets a short message. A thin hook gets a one-line note.

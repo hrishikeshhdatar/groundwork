@@ -1,0 +1,62 @@
+# Your demo
+
+## Before you record or go live
+
+- Open the link a few minutes early. Check that `/healthz` says `true` for `ai`, `search` and `keeps_runs`.
+- Run each example below once. Read the drafts, because a live AI words them differently each time.
+- Pick two live prospects you have already tried that day.
+- Use your own voice. The brief asks for no AI voice, no slides and at most 5 minutes.
+
+## The video, 4 minutes 30
+
+**0:00, the problem.** Say it from your own BD work: what research took, and what happened when you skipped it. Use a real moment, without your old company's data.
+"The two worst mistakes are writing to the wrong person, and writing for the wrong reason. Groundwork is built to avoid both."
+
+**0:25, happy path: Someone who said something useful.** While it runs, name the steps. Then hover over the yellow sentence. "This sentence rests on these exact words. Code checked them, not the AI." Show one hook that lost and why.
+
+**1:35, edge case 1: Someone who has left.** "The list says she's their marketing chief. Her name is still in the page's code, so a simple search says yes. A visitor can't see it, and a newer source says she left." Click "Write to Kady Srinivasan instead".
+
+**2:20, edge case 2: that run is now "Great quotes from an earlier job".** Show the turned-down podcasts. "These are real quotes from her, but from other companies."
+
+**2:55, edge case 3: The biggest news is bad news.** "The top story is job cuts. It's never a reason to write, and it bans words like efficiency from the message." Open Edit, type a number that isn't in the source, and show the check failing.
+
+**3:35, a live prospect.** Type one in. If it asks you or writes nothing, that's a good result. Say so.
+
+**4:10, dashboard and close.** "It stops more often than it writes. That's the point. Next I'd connect the CRM and tune the points on real replies."
+
+## In the interview, in this order
+
+1. Someone who said something useful
+2. Someone who has left, then the replacement
+3. The biggest news is bad news, then switch to Follow-up
+4. Someone with no public profile
+5. One live prospect of their choice, if they want
+
+If the internet fails, the examples still work.
+
+## Questions to expect
+
+**Why not let the AI decide everything?** Whether a quote is on a page has one right answer, so code gives it, the same way each time. AI is good at reading and writing.
+
+**Why these points?** They're my judgement from outreach work. Relevance and fit count most, because an email about something that isn't their job gets deleted however personal it is. I'd tune them on replies. *(Change the weights to ones you believe in, and be ready to say why.)*
+
+**How do you know it works?** The tests cover the rules. For live quality I ran N prospects with `scripts/live_check.py` and checked them by hand. *(Run it, and use your real numbers.)*
+
+**How did you test it?** With four rounds of attacks, described in `docs/STRESS_TEST.md`. Pick one you can explain well. The "former Google executive" one is short and memorable. Say plainly what is still unmeasured.
+
+**Why no LinkedIn?** Its terms forbid automated reading. The rep can paste a post, and it goes through the same checks.
+
+**What breaks first at 200 prospects a day?** The free search and AI limits. After that, the browser has to stay open while a list runs, so I'd move the work to a queue.
+
+**What about people with no footprint?** Their team's job ads are the next best thing. After that it asks you, or writes nothing.
+
+**What did you use AI for in building this?** Tell the truth: it was built with an AI assistant, and you can explain every decision. Zamp's guide says AI tools are welcome.
+
+## Read these files until you can explain them
+
+`app/engine.py`, then `decide` in `app/steps/identity.py`, `judge` in `app/steps/research.py`, `app/rules/score.py` and `check` in `app/rules/drafts.py`. That's most of the thinking in the app.
+
+## Change these before you submit
+
+- The sender's name and the product, on "What you sell". The defaults live in `app/seller.py`.
+- The points, if you disagree with them.

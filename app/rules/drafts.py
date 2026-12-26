@@ -1,0 +1,160 @@
+"""The checks a draft has to pass before anybody can approve it. Plain code, same answer every time."""
+import re
+
+from .names import FUNCTIONS, name_parts, names_company
+from .text import norm, squash, words
+
+CHANNELS = {
+    "email": {"label": "Cold email", "min": 40, "max": 110, "chars": None, "subject": True, "question": True},
+    "li_note": {"label": "LinkedIn connection note", "min": 8, "max": 45, "chars": 200, "subject": False, "question": False},
+    "li_message": {"label": "LinkedIn message", "min": 20, "max": 70, "chars": None, "subject": False, "question": True},
+    "followup": {"label": "Follow-up email", "min": 20, "max": 70, "chars": None, "subject": True, "question": True},
+    "call": {"label": "Call opener", "min": 15, "max": 70, "chars": None, "subject": False, "question": True},
+}
+
+WORN_OUT = ["i hope this finds you well", "hope this email finds you", "touch base", "circle back", "reaching out", "reach out",
+            "came across", "quick question", "game changer", "synergy", "synergies", "revolutionize", "revolutionise", "cutting-edge",
+            "best-in-class", "leverage", "unlock", "supercharge", "seamless", "in today's fast-paced", "i was impressed",
+            "congrats on", "just checking in", "just following up", "bumping this", "pick your brain", "hop on a call"]
+
+_NUMBERS = {w: str(i) for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve".split())}
+_FREE = {"I", "I'm", "I'd", "I've", "I'll", "CEO", "CFO", "CTO", "CIO", "COO", "CMO", "CRO", "CHRO", "CPO", "HR", "IT", "AI", "CX", "UX", "ICP",
+         "QA", "OK", "UK", "US", "EU", "UAE", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "LinkedIn", "English",
+         "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+         "Hi", "Hello", "Dear", "Thanks", "Best", "My", "We", "Our", "Is", "Are", "Do", "Does", "How", "What", "When", "Which"}
+
+
+def _figures(text: str) -> set[str]:
+    found = {f.replace(",", "") for f in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
+    found |= {_NUMBERS[w] for w in words(text) if w in _NUMBERS and w not in ("one", "zero")}
+    return found
+
+
+_QUANTITY = re.compile(r"\b(?:hundreds?|thousands?|millions?|billions?|lakhs?|crores?|dozens?|doubled|tripled|quadrupled|majority)\b", re.I)
+_PERCENT = re.compile(r"(\d[\d,.]*)\s?(?:%|per ?cent\b)", re.I)
+_HEDGE = re.compile(r"\b(?:guess|might|may|probably|likely|often|usually|if|could|imagine|wonder|suspect|sounds?|perhaps|tends?|i'd|curious|seems?|assum\w+|would)\b", re.I)
+_ABOUT_YOU = re.compile(r"(?:^|[,;:] |\b(?:that|and|but|so|because|when|since|while|as) )you(?:r|rs|'re|'ve|'ll)?\b", re.I)
+_BLANK = re.compile(r"[\[{<][^\]}>]{1,40}[\]}>]|\bx{3,}\b|\blorem ipsum\b|\b(?:first ?name|company ?name)\b", re.I)
+_LINK = re.compile(r"https?://|\bwww\.|\b[a-z0-9-]+\.(?:com|io|ai|co|in|org|net|ly)\b(?:/|$|[\s.,;!?])", re.I)
+
+
+def _amounts(text: str) -> set[str]:
+    """Percentages and big round words. “40 countries” is no proof of “40%”."""
+    return {f"{m[1].rstrip('.')}%" for m in _PERCENT.finditer(text)} | {m.group(0).lower().rstrip("s") for m in _QUANTITY.finditer(text)}
+
+
+def _names(sentence: str) -> list[str]:
+    """Words with a capital letter that don't start a sentence: people, products, companies, places."""
+    out = []
+    for part in re.split(r"(?<=[.!?:])\s+", sentence):
+        for i, raw in enumerate(part.split()):
+            w = re.sub(r"^[\"'“‘(\[]+|[\"'”’)\],.;:?!]+$", "", raw)
+            w = re.sub(r"['’]s$", "", w)
+            if i and re.match(r"[A-Z][\w&.\-]+$", w) and w not in _FREE:
+                out.append(w)
+    return out
+
+
+def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[dict]:
+    """ctx: evidence {source id: text}, known [str], person {name, company}, seller name,
+    own_words [ids], discussed [ids], avoid [str], hook id, vouched bool, never_say [str]"""
+    rule = CHANNELS[channel]
+    body = " ".join(s["text"] for s in sentences).strip()
+    out: list[dict] = []
+
+    def add(key, label, problem=None, hard=True):
+        out.append({"key": key, "label": label, "ok": not problem, "problem": problem, "hard": hard})
+
+    # 1. Nothing invented
+    evidence = " ".join(list(ctx["evidence"].values()) + ctx["known"])
+    flat, figures, amounts = squash(evidence), _figures(evidence), _amounts(evidence)
+    problem = None
+    for s in ([{"text": subject, "source": None}] if subject else []) + sentences:
+        src = s.get("source")
+        if src and src not in ctx["evidence"]:
+            problem = f"“{s['text']}” points to a source that doesn't exist."
+            break
+        missing = sorted(_figures(re.sub(r"\b\w+ (?:days?|weeks?|months?) ago\b", " ", s["text"])) - figures)
+        missing += sorted(_amounts(s["text"]) - amounts)
+        missing += [n for n in _names(s["text"]) if squash(n) not in flat]
+        if missing and not ctx.get("vouched"):
+            problem = f"“{missing[0]}” isn't in any source."
+            break
+    add("invented", "Every name and number has a source", problem)
+
+    # 2. Tied to the hook
+    used = [s for s in sentences if s.get("source") == ctx["hook"]]
+    add("grounded", "Built on the chosen hook", None if used or ctx.get("vouched") else "No sentence uses the chosen hook.")
+
+    # 2b. A guess has to look like a guess
+    bold = next((s["text"] for s in sentences if not s.get("source") and "?" not in s["text"] and _ABOUT_YOU.search(norm(s["text"])) and not _HEDGE.search(norm(s["text"]))), None)
+    add("guess", "Guesses are worded as guesses", f"“{bold}” states something about them with no source." if bold and not ctx.get("vouched") else None)
+
+    # 3. "You said" only when they did
+    problem = None
+    for s in sentences:
+        said = re.search(r"\byou(?:'ve| have)? (?:\w+ly )?(?:said|told|wrote|called|described|put it|mentioned|argued|explained|noted|posted|admitted|pointed out|stated)\b", norm(s["text"]))
+        if said and s.get("source") not in ctx["own_words"] and not ctx.get("vouched"):
+            problem = f"“{said.group(0)}” isn't proven. These aren't confirmed as their own words."
+            break
+    add("said", "Only quotes them on what they really said", problem)
+
+    # 4. Starts with them
+    first = norm(sentences[0]["text"]) if sentences else ""
+    starts_us = re.match(r"(?:i|we|my|our|i'm|we're|at " + re.escape(norm(ctx["seller"])) + r")\b", first)
+    add("them_first", "Opens with them, not with us", "It starts by talking about us." if starts_us and channel != "call" else None)
+
+    # 5. Length
+    n = len(body.split())
+    if rule["chars"]:
+        full = len(body)
+        add("length", f"{full} of {rule['chars']} characters", f"{full} characters. The most is {rule['chars']}." if full > rule["chars"] else
+            ("Too short to say why you're writing." if n < rule["min"] else None))
+    else:
+        add("length", f"{n} words", f"{n} words. The most is {rule['max']}." if n > rule["max"] else
+            (f"{n} words is too short to say why you're writing." if n < rule["min"] else None))
+
+    # 6. One easy question
+    if rule["question"]:
+        q = body.count("?")
+        add("question", "Asks one thing", "It asks nothing." if q == 0 else ("It asks more than one question." if q > 1 else None))
+
+    # 7. Sounds like a person
+    text = f"{norm(subject)} {norm(body)}"
+    worn = next((p for p in WORN_OUT + [norm(x) for x in ctx.get("never_say", []) if x.strip()] if p in text), None)
+    if worn:
+        add("phrases", "No worn-out phrases", f"“{worn}” is on the never-say list.")
+    else:
+        add("phrases", "No worn-out phrases", "Take out the exclamation mark." if "!" in body + subject else ("Take out the long dash." if "—" in body + subject else None))
+
+    loose = _BLANK.search(subject + " " + body) or _LINK.search(subject + " " + body)
+    add("clean", "No links or unfilled blanks", f"Take out “{loose.group(0).strip()}”." if loose else None)
+
+    # 8. Swap test: would it still work for somebody else?
+    own = {w for w in words(" ".join(v for k, v in ctx["evidence"].items() if k.startswith("H"))) if len(w) > 4}
+    generic = set(name_parts(ctx["person"]["name"])) | set(words(ctx["person"]["company"])) | {w for w in words(ctx.get("offer", ""))}
+    shared = {w for w in words(body) if w in own and w not in generic}
+    add("swap", "Couldn't be sent to someone else", None if len(shared) >= (2 if rule["chars"] else 3) or ctx.get("vouched") else
+        "Change the name and it would fit anyone. Use more of what the source says.")
+
+    # 9. Stays off bad news
+    if ctx.get("avoid"):
+        bad = next((w for w in ctx["avoid"] if re.search(rf"\b{re.escape(norm(w))}", text)), None)
+        add("care", "Stays clear of the bad news", f"“{bad}” could hurt right after that news." if bad else None)
+
+    # 10. Subject line
+    if rule["subject"]:
+        k = len(subject.split())
+        add("subject", "Subject line sounds like a colleague", "The subject is empty." if not k else (
+            f"The subject has {k} words. The most is 7." if k > 7 else (
+                "The subject pretends to be a reply." if re.match(r"\s*(?:re|fwd?)\s*:", subject, re.I) and channel != "followup" else None)))
+    return out
+
+
+def blocking(checks: list[dict]) -> list[dict]:
+    return [c for c in checks if c["hard"] and not c["ok"]]
+
+
+def function_label(key: str) -> str:
+    return FUNCTIONS.get(key, (key.replace("_", " "), ""))[0]

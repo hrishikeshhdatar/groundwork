@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: groundwork
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SECURE_COOKIE
+        value: "1"

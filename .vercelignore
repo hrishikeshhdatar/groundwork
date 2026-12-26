@@ -1,0 +1,10 @@
+.env
+data
+tests
+docs
+scripts
+__pycache__
+.pytest_cache
+.venv
+venv
+*.db

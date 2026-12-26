@@ -1,0 +1,119 @@
+"""Step 6. One hook, one channel, one message. The AI writes, code checks, and a second reader who
+has never seen the prompt reads it as the person who would get it."""
+from ..rules import drafts, names
+from ..shapes import ColdRead, DraftWritten
+
+SHAPES = {
+    "email": """A first email, 60 to 90 words, four sentences.
+1. The fact about them, in plain words from the hook's quote.
+2. A guess, starting with something like "My guess is", about the one thing this leaves hard for them.
+3. One plain sentence on what we do. Use the S source almost word for word, and claim no results.
+4. One question about sentence 1 that they can answer in a few words.
+Subject: 2 to 6 words a colleague would type about their topic.""",
+    "li_note": """A LinkedIn connection note. At most 190 characters in total, one or two sentences. Only the fact about them and why you'd like to connect.
+No pitch, no product name, no question needed. No subject.""",
+    "li_message": """A LinkedIn message, 35 to 60 words, conversational. The fact about them, one short line on what we do, one easy question. No subject.""",
+    "followup": """A second email, 35 to 60 words, for someone who didn't answer the first. It must bring something new: the fact in this hook, which the first email didn't use.
+Don't mention that they didn't reply. One easy question. Subject: 2 to 6 plain words.""",
+    "call": """What to say in the first 15 seconds of a call, 30 to 55 words, easy to say aloud. Who you are, the fact about them, then one open question about it. Short sentences. No subject.""",
+}
+
+SYSTEM = """You write for {sender} at {company}, to somebody who has never heard of us. They delete anything that looks automatic.
+
+What you may say about us
+S1: {one_line}
+{proofs}
+
+The message
+{shape}
+
+Rules
+- Everything you state about them must be in the hook's quote. No other names, numbers or facts.
+- Give each sentence the id of the source it states: the hook's id, or S1, S2… for us. Null for guesses and questions.
+- Write "you said" only if the hook says "their own words". For a talk or podcast you may write that they spoke about it.
+- Don't praise them. Don't say you saw, read, noticed or came across anything.
+- Write to "you", never use their name in the text. No greeting, no sign-off, no exclamation marks, no long dashes, no links.
+- Short everyday words. Never: {never}.
+{care}"""
+
+COLD = """You are the person this message is addressed to. You don't know the sender. You read it on your phone between two meetings, and you have seen a thousand sales messages.
+Be honest, not kind. Could it go to anyone in a similar job? Does it feel like homework, a pitch, a template, flattery, or creepy? Then compare each sentence that has a source with that source.
+A sentence goes too far if it's stronger, wider or more certain than its source. A guess is fine if it's phrased as one."""
+
+
+def sources(hook: dict, seller: dict) -> dict[str, str]:
+    out = {hook["id"]: " ".join(x for x in (hook["quote"], hook.get("extra", ""), hook["when"]) if x), "S1": seller["one_line"]}
+    for i, p in enumerate(seller["proofs"], 2):
+        out[f"S{i}"] = p
+    return out
+
+
+def system(channel: str, seller: dict, care: dict | None) -> str:
+    return SYSTEM.format(sender=seller["sender"], company=seller["company"], one_line=seller["one_line"], shape=SHAPES[channel],
+                         proofs="\n".join(f"S{i}: {p}" for i, p in enumerate(seller["proofs"], 2)) or "We have no proven results to mention. Claim none.",
+                         never="; ".join(drafts.WORN_OUT[:14] + seller["never_say"]),
+                         care=("- There is hard news at their company: " + ", ".join(n["what"].lower() for n in care["news"]) + ". Don't mention or hint at it, and don't use these words: " + ", ".join(care["avoid"]) + ".") if care else "")
+
+
+def prompt(person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None) -> str:
+    whose = {"own_words": "their own words", "they_discussed": "a talk or podcast they were on", "their_action": "something they did", "their_team": "their own team", "their_company": "their company"}[hook["kind"]]
+    out = [f"To: {person['name']}, {person['role']} at {person['company']}",
+           f"Hook {hook['id']} ({whose}, {hook['when']})\nQuote: \"{hook['quote']}\"" + (f"\nCounted by code: {hook['extra']}" if hook.get("extra") else ""),
+           f"Why it matters to them: {hook['why']}", f"The problem it points to: {hook['problem']}"]
+    if before:
+        out.append("The version so far\n" + show(before))
+    if change:
+        out.append(f"The rep asks: {change}\nDo what they ask. The rules still count.")
+    if problems:
+        out.append("What was wrong with it\n" + "\n".join(f"- {p}" for p in problems) + "\nWrite a new version that fixes this.")
+    return "\n\n".join(out)
+
+
+def show(d: dict) -> str:
+    return (f"Subject: {d['subject']}\n" if d.get("subject") else "") + " ".join(s["text"] for s in d["sentences"])
+
+
+def context(person: dict, hook: dict, seller: dict, care: dict | None, extra: list[str], vouched=False) -> dict:
+    return {"evidence": sources(hook, seller), "known": [person["name"], person["role"], person["company"], seller["company"], seller["sender"], *extra],
+            "person": person, "seller": seller["company"], "own_words": [hook["id"]] if hook["said"] else [], "hook": hook["id"], "offer": seller["one_line"],
+            "avoid": care["avoid"] if care else [], "never_say": seller["never_say"], "vouched": vouched}
+
+
+async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict, d: dict) -> list[dict]:
+    src = sources(hook, seller)
+    body = f"You are {person['name']}, {person['role']} at {person['company']}.\nIt arrives as a {drafts.CHANNELS[channel]['label'].lower()}.\n\n{show(d)}\n\nSources\n" + "\n".join(
+        f"- \"{s['text']}\" rests on: \"{src[s['source']]}\"" for s in d["sentences"] if s.get("source") in src)
+    r = await brain.ask(f"cold:{channel}", ColdRead, COLD, body, write=True)
+    tone = {"homework": None, "pitch": "It reads like a pitch.", "template": "It reads like a template.", "flattery": "It reads like flattery.", "creepy": "It feels creepy."}[r.reads_as]
+    out = [{"key": "cold_anyone", "label": "Reader: written for me", "ok": not r.could_go_to_anyone, "problem": "Someone else in this job could get the same message." if r.could_go_to_anyone else None, "hard": False},
+           {"key": "cold_tone", "label": "Reader: feels like homework, not a pitch", "ok": not tone, "problem": tone, "hard": False},
+           {"key": "cold_far", "label": "Reader: claims no more than it knows", "ok": not r.goes_too_far, "problem": f"“{r.goes_too_far}” goes further than its source." if r.goes_too_far else None, "hard": False}]
+    if r.fix and any(not c["ok"] for c in out):
+        out[-1 if r.goes_too_far else 0]["fix"] = r.fix
+    return out
+
+
+async def write(brain, channel: str, person: dict, hook: dict, seller: dict, care: dict | None, *, change="", before=None, say=lambda *a: None) -> dict:
+    """Write, check, read cold. One rewrite if something is wrong. What's still wrong is shown, never hidden."""
+    ctx = context(person, hook, seller, care, [change] if change else [])
+    best, problems = None, []
+    for attempt in range(2):
+        r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care),
+                            prompt(person, hook, change, before if attempt == 0 else best, problems), write=True)
+        d = {"subject": r.subject.strip() if drafts.CHANNELS[channel]["subject"] else "", "sentences": [s.model_dump() for s in r.sentences if s.text.strip()]}
+        checks = drafts.check(channel, d["subject"], d["sentences"], ctx)
+        if not drafts.blocking(checks):
+            say("A second reader is reading it as the recipient")
+            checks += await cold_read(brain, channel, person, hook, seller, d)
+        d["checks"] = checks
+        bad = [c for c in checks if not c["ok"]]
+        score = (len(drafts.blocking(checks)), len(bad))
+        if best is None or score < best["_score"]:
+            best = {**d, "_score": score}
+        if not bad:
+            break
+        problems = [c["problem"] for c in bad] + [c["fix"] for c in bad if c.get("fix")]
+        if attempt == 0:
+            say(f"Turned down: {problems[0]} Writing it again", "warn")
+    best.pop("_score")
+    return {**best, "channel": channel, "hook": hook["id"], "edited": False, "rewrites": attempt}

@@ -1,0 +1,75 @@
+"""The AI and search clients, against the request and response formats in their public docs."""
+import json
+
+import httpx
+import pytest
+from pydantic import BaseModel
+
+from app import config, llm
+from app.sources import apis, net
+
+
+class Shape(BaseModel):
+    ok: bool
+
+
+@pytest.fixture
+def wire(monkeypatch):
+    seen, replies = [], []
+
+    def handler(request):
+        seen.append(request)
+        return replies.pop(0)
+
+    monkeypatch.setattr(net, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+    async def nap(_):
+        return None
+    monkeypatch.setattr(llm.asyncio, "sleep", nap)
+    monkeypatch.setattr(config, "HAS_AI", True)
+    return seen, replies
+
+
+def gem(text):
+    return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "thinking", "thought": True}, {"text": text}]}}]})
+
+
+async def test_gemini(wire, monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_KEY", "k1")
+    seen, replies = wire
+    replies += [gem("not json"), gem('```json\n{"ok": true}\n```')]
+    assert (await llm.ask(Shape, "s", "p")).ok
+    assert seen[0].headers["x-goog-api-key"] == "k1" and "k1" not in str(seen[0].url)
+    assert str(seen[0].url).endswith(f"/v1beta/models/{config.GEMINI_MODEL}:generateContent")
+    assert "didn't fit" in json.loads(seen[1].content)["contents"][0]["parts"][0]["text"]
+
+
+@pytest.mark.parametrize("code,part", [(403, "key was refused"), (404, "isn't available"), (429, "allowance")])
+async def test_gemini_trouble_in_plain_words(wire, monkeypatch, code, part):
+    monkeypatch.setattr(config, "GEMINI_KEY", "k1")
+    wire[1].extend(httpx.Response(code, text="x") for _ in range(8))
+    with pytest.raises(llm.AIProblem, match=part):
+        await llm.ask(Shape, "s", "p")
+
+
+async def test_openai_style(wire, monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_KEY", "")
+    monkeypatch.setattr(config, "OPENAI_KEY", "k2")
+    monkeypatch.setattr(config, "OPENAI_MODEL", "m")
+    wire[1].append(httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}]}))
+    assert (await llm.ask(Shape, "s", "p")).ok
+    assert wire[0][0].headers["authorization"] == "Bearer k2"
+
+
+async def test_tavily(wire, monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_KEY", "tvly")
+    wire[1].append(httpx.Response(200, json={"results": [
+        {"title": "A", "url": "https://a.com/1", "content": "short", "raw_content": "the whole page", "published_date": "Tue, 11 Mar 2025 17:00:00 GMT"},
+        {"title": "B", "url": "https://www.linkedin.com/in/x", "content": "y"}]}))
+    found = await apis.search("Jo Park Acme", days=180)
+    assert [(d["text"], d["date"]) for d in found] == [("the whole page", "2025-03-11")]  # LinkedIn is left out.
+    sent = json.loads(wire[0][0].content)
+    assert sent["time_range"] == "year" and sent["include_published_date"]
+    wire[1].append(httpx.Response(432, text="limit"))
+    with pytest.raises(RuntimeError, match="used up"):
+        await apis.search("again")
