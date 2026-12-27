@@ -298,3 +298,22 @@ def test_the_same_company_under_two_names_is_one_person(web, world):
            [{**ACME, "text": page}, {**ACME, "url": "https://b.com/2", "text": "Acme Foods promotes longtime CMO Jo Park"}, {**ACME, "url": "https://c.com/3", "text": "Jo Park joins Acme from Beta Stores"}])
     o = [x for x in go(web)["question"]["options"] if x["id"].startswith("who")]
     assert len(o) == 1 and o[0]["company"] == "Acme"
+
+
+def test_we_is_never_about_them():
+    s = lambda t: [{"text": t, "source": "H1"}, {"text": "Do they still come in every week?", "source": None}]
+    bad = lambda t: any(c["key"] == "credit" and not c["ok"] for c in drafts.check("li_message", "", s(t), CTX))
+    assert bad("Your team wrote that today we answer the same requests every week.") and not bad("Your team wrote that you answer the same requests every week.")
+    assert not bad("You said “we were sending the same requests every week”.")
+
+
+def test_a_question_gets_its_question_mark():
+    from app.steps.draft import tidy
+    assert tidy([{"text": "How do you find these causes.", "source": None}])[0]["text"] == "How do you find these causes?"
+    assert tidy([{"text": "We read feedback. Do you?", "source": None}])[0]["text"] == "We read feedback. Do you?"
+    assert tidy([{"text": "What you said stands.", "source": "H1"}])[0]["text"] == "What you said stands."
+
+
+def test_long_after_the_announcement_they_have_left():
+    assert "has left" in judged([pod("Business Daily", 300, "Acme chief Jo Park will depart from her position.")])["title"]
+    assert "is leaving" in judged([pod("Business Daily", 20, "Acme chief Jo Park will depart from her position.")])["title"]

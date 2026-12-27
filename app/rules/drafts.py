@@ -112,7 +112,10 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
 
     # 3b. Their words are credited to them
     lifted = next((s["text"] for s in sentences if s.get("source") == ctx["hook"] and not re.search(r"\byou(?:r|'re|'ve)?\b", norm(s["text"])) and _run(s["text"], ctx["evidence"].get(ctx["hook"], "")) >= 6), None)
-    add("credit", "Credits their words to them", f"“{lifted}” repeats the source as if you had thought of it. Say whose words or news it is." if lifted and ctx["hook"] in ctx["own_words"] and not ctx.get("vouched") else None)
+    mixed = next((s["text"] for s in sentences if s.get("source") == ctx["hook"] and re.search(r"\b(?:we|us|our|ours)\b", re.sub(r"[“\"][^”\"]*[”\"]", " ", s["text"]), re.I)
+                  and not re.search(r"\b(?:[Uu]\.?S\.?|US)\b", s["text"])), None)
+    add("credit", "Credits their words to them", f"“{lifted}” repeats the source as if you had thought of it. Say whose words or news it is." if lifted and ctx["hook"] in ctx["own_words"] and not ctx.get("vouched") else (
+        f"“{mixed}” says “we” about them. Turn it into “you”." if mixed else None))
 
     # 4. Starts with them
     first = norm(sentences[0]["text"]) if sentences else ""

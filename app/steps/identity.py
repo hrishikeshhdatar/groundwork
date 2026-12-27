@@ -331,7 +331,8 @@ def decide(prospect: dict, team: dict | None, people: list[dict], claims: list[d
                 "text": "A source reports that this person has died. Nobody should get a message in their name.", "options": [drop()]}
 
     left_later = gone and (not newest(stays) or not newest(gone) or newest(gone) >= newest(stays))  # Against every source, however old. An old goodbye doesn't beat a newer hello.
-    leaving = [c for c in gone if c["status"] == "leaving" and dates.age(c["date"], today) is not None and dates.age(c["date"], today) <= 365]
+    after = lambda c: bool(listed) or any(s["date"] and s["date"] > c["date"] for s in stays)  # Months later with no sign of them, they're gone.
+    leaving = [c for c in gone if c["status"] == "leaving" and dates.age(c["date"], today) is not None and dates.age(c["date"], today) <= 365 and (dates.age(c["date"], today) <= 60 or after(c))]
     if leaving:  # They can be in the job until the last day, so newer pages that still use the title don't undo an announcement.
         left_later = True
     if gone and left_later and not listed:

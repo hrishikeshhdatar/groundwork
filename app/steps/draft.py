@@ -1,5 +1,7 @@
 """Step 6. One hook, one channel, one message. The AI writes, code checks, and a second reader who
 has never seen the prompt reads it as the person who would get it."""
+import re
+
 from ..rules import drafts, names
 from ..shapes import ColdRead, DraftWritten
 
@@ -16,7 +18,8 @@ An example for another product and person. Learn the tone, copy nothing
 Bad: "At scale, handovers are a challenge. This leaves you with mountains of notes. We transform handovers. How do you currently manage them?" """,
     "li_note": """A LinkedIn connection note. At most 190 characters in total, one or two sentences. Only the fact about them and why you'd like to connect.
 No pitch, no product name, no question needed. No subject.""",
-    "li_message": """A LinkedIn message, 35 to 60 words, conversational. The fact about them, one short line on what we do, one easy question. No subject.""",
+    "li_message": """A LinkedIn message, 35 to 60 words, conversational. The fact about them in your own words, one short line on what we do, one easy question about the fact. No subject.
+For example, for another product: "Your ad for a night nurse says handovers are still on paper. We turn spoken handovers into a short list per patient. Do the notes get typed up later, or stay on paper?" """,
     "followup": """A second email, 35 to 60 words, for someone who didn't answer the first. It must bring something new: the fact in this hook, which the first email didn't use.
 Don't mention that they didn't reply. One easy question. Subject: 2 to 6 plain words.""",
     "call": """What to say in the first 15 seconds of a call, 30 to 55 words, easy to say aloud. Who you are, the fact about them, then one open question about it. Short sentences. No subject.""",
@@ -35,6 +38,9 @@ Rules
 - Everything you state about them must be in the hook's quote. No other names, numbers or facts.
 - Give each sentence the id of the source it states: the hook's id, or S1, S2… for us. Null for guesses and questions.
 - If the hook is their own words, sentence 1 must credit them with "you". For a job ad, write "Your ad for …". For company news, name what the company did.
+- Turn their "we", "us" and "our" into "you" and "your". In this message, "we" is always us, the sender.
+- A guess may name one ordinary task. Don't invent days, hours, amounts or departments.
+- Every question ends with a question mark. No "How do you currently".
 - Write "you said" only if the hook says "their own words". For a talk or podcast you may write that they spoke about it.
 - Don't praise them. Don't say you saw, read, noticed or came across anything.
 - Write to "you", never use their name in the text. No greeting, no sign-off, no exclamation marks, no long dashes, no links.
@@ -46,6 +52,19 @@ Be honest and fair. Could it go to anyone in a similar job?
 Then choose what it feels like. homework: it starts from one specific thing about me and asks something only I could answer. One plain sentence about their product doesn't change that. pitch: it's mainly about their product or its benefits. template: the first sentence is general, or I'd get the same with another name. flattery: it praises me. creepy: it uses something private.
 Then compare each sentence that has a source with that source.
 A sentence goes too far if it's stronger, wider or more certain than its source. A guess is fine if it's phrased as one."""
+
+
+_ASKS = re.compile(r"^(?:how|what|which|who|where|when|why|do|does|did|is|are|was|were|can|could|would|have|has)\b[^.?!]*\.$", re.I)
+
+
+def tidy(sentences: list[dict]) -> list[dict]:
+    """A question that ends in a full stop is a slip, not a reason to write everything again."""
+    for s in sentences:
+        parts = re.split(r"(?<=[.?!])\s+", s["text"].strip())
+        if _ASKS.match(parts[-1]) and not s.get("source"):
+            parts[-1] = parts[-1][:-1] + "?"
+        s["text"] = " ".join(parts)
+    return sentences
 
 
 def sources(hook: dict, seller: dict) -> dict[str, str]:
@@ -107,7 +126,7 @@ async def write(brain, channel: str, person: dict, hook: dict, seller: dict, car
     for attempt in range(2):
         r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care),
                             prompt(person, hook, change, before if attempt == 0 else best, problems), write=True)
-        d = {"subject": r.subject.strip() if drafts.CHANNELS[channel]["subject"] else "", "sentences": [s.model_dump() for s in r.sentences if s.text.strip()]}
+        d = {"subject": r.subject.strip() if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
         checks = drafts.check(channel, d["subject"], d["sentences"], ctx)
         if not drafts.blocking(checks):
             say("A second reader is reading it as the recipient")

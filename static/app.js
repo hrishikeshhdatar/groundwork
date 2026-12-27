@@ -263,7 +263,7 @@ async function dashboard() {
   const most = Math.max(1, ...s.turned_down.map(([, n]) => n));
   main.innerHTML = `<div class="head"><div><h1>${s.waiting ? `${plural(s.waiting, "prospect")} ${s.waiting === 1 ? "needs" : "need"} you` : "Nothing is waiting for you"}</h1><p class="quiet">${plural(s.runs, "run")} on this desk, ${s.live} live</p></div><div class="row"><a class="btn" href="/api/export.csv" download>Download approved messages</a></div></div>
   <div class="facts">
-    <div><b>${s.seconds ? `${s.seconds} s` : "–"}</b>${s.seconds ? `typical time from name to draft in live runs. By hand it takes about ${boot.byHand} minutes, so that's about ${saved} minutes saved` : "typical time from name to draft. It counts live runs only, not the saved examples"}.</div>
+    <div><b>${s.seconds ? `${Math.round(s.seconds)} s` : "–"}</b>${s.seconds ? `typical time from name to draft in live runs. By hand it takes about ${boot.byHand} minutes, so that's about ${saved} minutes saved` : "typical time from name to draft. It counts live runs only, not the saved examples"}.</div>
     <div><b>${s.approved ? `${s.unedited} of ${s.approved}` : "–"}</b>approved messages went out without an edit</div>
     <div><b>${s.stopped} of ${s.done}</b>runs were stopped or questioned before a message was written</div>
     <div><b>${id.checked ? `${id.wrong} of ${id.checked}` : "–"}</b>${id.checked ? "confirmed people turned out wrong when you checked. It should be zero." : "confirmed people checked by hand so far. Open a run and say if it's the right person."}</div>
