@@ -107,20 +107,19 @@ class Contact(Clean):
     owner: str = Field("", max_length=60)
 
 
-# Pages about a company, not the company's own site.
-NOT_A_COMPANY = {"linkedin.com", "facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com", "crunchbase.com", "google.com", "gmail.com", "outlook.com", "yahoo.com", "hotmail.com", "wikipedia.org",
-                 "glassdoor.com", "indeed.com", "linktr.ee", "medium.com", "naukri.com", "bit.ly"}
-
-
 def clean_prospect(p: Prospect) -> dict:
     d = {k: re.sub(r"[ \t]+", " ", v).strip() for k, v in p.model_dump().items()}
     d["website"] = re.sub(r"^https?://", "", d["website"], flags=re.I).split("?")[0].split("#")[0].strip("/ ")
     d["website"] = d["website"].split("@")[-1]  # An email address says which company, too.
-    if not re.fullmatch(r"[\w.-]+\.[a-zA-Z]{2,}(?:/\S*)?", d["website"]):
-        raise HTTPException(422, "Add the company's website, such as freshworks.com. It's how the app avoids mixing up people with the same name.")
-    if names.site_of(d["website"]) in NOT_A_COMPANY and names.company_key(d["company"]).replace(" ", "") != names.site_of(d["website"]).split(".")[0]:
+    if d["website"] and not re.fullmatch(r"[\w.-]+\.[a-zA-Z]{2,}(?:/\S*)?", d["website"]):
+        raise HTTPException(422, "That doesn't read as a website. Write it like freshworks.com, or leave it empty.")
+    if not d["website"] and not re.search(r"\w", d["name"] + d["company"]):
+        raise HTTPException(422, "Add a name or a company.")
+    if not d["website"] and not (config.HAS_SEARCH and config.HAS_AI):
+        raise HTTPException(422, f"Add the company's website. Finding it needs {'a search key' if config.HAS_AI else 'an AI key' if config.HAS_SEARCH else 'an AI key and a search key'}, and this server has none.")
+    if names.site_of(d["website"]) in names.NOT_OWN_SITE and names.company_key(d["company"]).replace(" ", "") != names.site_of(d["website"]).split(".")[0]:
         raise HTTPException(422, f"{names.site_of(d['website'])} isn't the company's own site. Add the site the company runs itself, such as freshworks.com.")
-    if not re.search(r"\w", d["company"]):
+    if d["website"] and not re.search(r"\w", d["company"]):
         d["company"] = names.site_of(d["website"]).split(".")[0].title()
     if d["name"] and (len(names.name_parts(d["name"])) < 2 or re.search(r"\d|https?:|@", d["name"])):
         raise HTTPException(422, "Add a first and last name, or leave the name empty to see who fits at that company.")
@@ -275,6 +274,19 @@ async def act(request: Request, rid: str, action: str, body: Act):
             run["person"].update(verdict="vouched", title=f"{run['prospect']['name']}, confirmed by you")
             run["steps"]["person"].update(state="done", result=run["person"]["title"])
             return go("research", "Confirmed that this is the right person")
+        if opt["id"] == "fill":
+            p = run["prospect"]
+            return {"prefill": {k: p[k] for k in ("name", "role", "company", "note")} | {"website": ""}, "say": "Add their company or its website."}
+        if run["question"]["kind"] == "which":
+            to = {"name": opt["name"], "company": opt["company"], "website": "", "role": opt["role"] or run["prospect"]["role"]}
+            if run["mode"] == "saved":
+                other = next((c for c in cases.CASES.values() if names.same_name(c["prospect"]["name"], opt["name"]) and names.same_company(c["prospect"]["company"], opt["company"])), None)
+                if not other:
+                    raise HTTPException(422, "The saved pages only go on with Larkfield Pay. With a name you type in, every choice works.")
+                run["case"], to = other["id"], dict(other["prospect"])
+            run["prospect"].update(to)
+            run.update(chosen=True, allowed=False)
+            return go("records", f"Chose {opt['name']} at {opt['company']}")
         if opt["id"] == "follow":
             return {"prefill": {"name": opt["name"], "role": opt.get("role", ""), "company": opt["company"], "website": "", "note": ""}}
         p = {**run["prospect"], "name": opt["name"], "role": opt["role"], "note": ""}

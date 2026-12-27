@@ -23,6 +23,18 @@ class IdentityRead(BaseModel):
     claims: list[Claim]
 
 
+class Someone(BaseModel):
+    doc: str = Field(description="Id of the result")
+    company: str = Field(description="The organisation this person works at, as written")
+    role: str = Field("", description="Their job title there, as written. Empty if not given")
+    now: bool = Field(description="False if it's an earlier job or they left")
+    quote: str = Field(description="4 to 30 words copied exactly from the result")
+
+
+class PeopleFound(BaseModel):
+    people: list[Someone]
+
+
 class Found(BaseModel):
     doc: str = Field(description="Id of the document")
     quote: str = Field(description="8 to 40 words copied exactly, letter by letter, from the document")

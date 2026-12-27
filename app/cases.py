@@ -59,3 +59,8 @@ def fill(answer, run: dict):
             return [swap(v) for v in x]
         return hook["id"] if x == "HOOK" and hook else x
     return swap(answer)
+
+
+def people(case: dict) -> list[dict]:
+    """Saved search results for a name that several people share."""
+    return _dated(case.get("people", []))

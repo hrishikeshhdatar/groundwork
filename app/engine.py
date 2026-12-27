@@ -11,7 +11,7 @@ from .rules import dates, drafts, names
 from .rules.score import channel_for
 from .rules.text import around, without_steering
 from .sources import page as pages
-from .steps import draft, identity, records, research
+from .steps import draft, identity, records, research, who
 
 STEPS = [("records", "May we write?"), ("person", "Right person?"), ("research", "What's new?"), ("proof", "Is it true?"), ("hook", "Which hook?"), ("draft", "The message"), ("review", "Your call")]
 STEP_LIMIT = 170  # Seconds for one step.
@@ -168,10 +168,24 @@ async def _records(desk, run, say, brain):
 async def _person(desk, run, say, brain):
     p, today = run["prospect"], date.today()
     case = brain.case
+    if not p["website"] and not run.get("chosen") and p["name"] and not run["vouched"]:
+        docs = cases.people(case) if case else await who.look(p, say)
+        found = await who.find(brain, p, docs, today)
+        others = [o for o in found if not names.same_company(o["company"], p["company"])]
+        say(f"{len(docs)} {'page names' if len(docs) == 1 else 'pages name'} somebody called {p['name']}, at {len(found)} {'company' if len(found) == 1 else 'companies'}")
+        if others or not found or not p["company"]:
+            q = who.question(p, found)
+            run.update(status="question", headline=q["title"], question=q)
+            finish(run, "person", q["title"], "ask")
+            return
+    if not case and not p["website"]:
+        p["website"] = await who.website(p["company"], say)
+        run["site_found"] = bool(p["website"])
     if case:
         got = cases.identity_sources(case, say)
     else:
-        say(f"Starting from {names.site_of(p['website'])}, not from the name")
+        if p["website"]:
+            say(f"Starting from {names.site_of(p['website'])}, not from the name")
         got = await identity.gather(p, say)
     team, people = got["team"], got["people"]
     if team:
@@ -196,7 +210,7 @@ async def _person(desk, run, say, brain):
         if pages.only_in_code(team, p["name"]):
             say(f"{p['name']} is still in the page's code, but a visitor can't see them", "warn")
     claims = await identity.read(brain, p, docs, today, say)
-    good = identity.separate(identity.proven(claims, docs, p["name"], p["company"], p["website"]), docs, p["website"])
+    good = identity.separate(identity.proven(claims, docs, p["name"], p["company"], p["website"]), docs, p["website"], p["company"])
     say(f"{len(good)} {'source mentions' if len(good) == 1 else 'sources mention'} them by name. {sum(c['independent'] for c in good)} independent")
     d = identity.decide(p, team, people, good, got["last_seen"], today)
     if got.get("trouble") and d["verdict"] == "unclear" and not run["vouched"]:

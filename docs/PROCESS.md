@@ -1,6 +1,6 @@
 # The process map
 
-**Input:** a name, job title, company and website. Optional: pasted text, a kind of message.
+**Input:** a name or a company. Optional: job title, website, pasted text, a kind of message.
 **Output:** a checked draft with its evidence, a question for the rep, or a clear "don't write".
 
 ```mermaid
@@ -10,6 +10,8 @@ flowchart TD
   B -- customer, open deal or already written to --> Q1[Rep decides]
   B -- clear --> C[Read the team page as a visitor sees it]
   Q1 --> C
+  B -- no website --> W[List everyone with that name, by company. Rep chooses]
+  W --> C
   C --> D[Ask other sources. Copies of one press release count once]
   D --> E{Right person?}
   E -- left --> Q2[Offer the person who has the job now]
@@ -32,6 +34,8 @@ flowchart TD
 ## The decisions and why
 
 **Identity starts from the company.** Searching for a name mixes up people. Starting from the website removes most of that.
+
+**No website? It asks who you mean.** It searches the name, lists every company a source puts it at, and shows the words and the link. Code checks that each name, company and quote is really on the page. The list is only a lead: whoever is chosen goes through the same checks, starting with the do-not-contact list again. The company's website is then found by its address and by its own page naming the company. If that fails, two independent sources are needed.
 
 **Hidden names don't count.** On 27 December 2026 the Freshworks leadership page still had several former leaders in its code, in pop-ups no visitor can open. A tool that searches the page for a name would say they still work there.
 

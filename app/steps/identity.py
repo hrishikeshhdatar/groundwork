@@ -206,12 +206,12 @@ def proven(claims: list[Claim], docs: dict[str, dict], person: str, company: str
     return out
 
 
-def separate(claims: list[dict], docs: dict[str, dict], website: str) -> list[dict]:
+def separate(claims: list[dict], docs: dict[str, dict], website: str, company: str = "") -> list[dict]:
     """Marks which claims are independent. The company's own site, its press releases and copies of them are one voice."""
     own, kept = names.site_of(website), []
     for c in claims:
         d = docs[c["doc"]]
-        owned = names.site_of(d["url"]) == own or (d["kind"] != "filing" and bool(WIRE.search(d["text"][:1500])))
+        owned = (bool(own) and names.site_of(d["url"]) == own) or (not own and names.own_address(d["url"], company)) or (d["kind"] != "filing" and bool(WIRE.search(d["text"][:1500])))
         copy = any(text.near_copy(d["text"], docs[k["doc"]]["text"]) or names.site_of(d["url"]) == names.site_of(docs[k["doc"]]["url"]) for k in kept)
         c["independent"] = not owned and not copy
         c["why_not"] = "The company's own words" if owned else ("A copy of a source already counted" if copy else "")
@@ -325,15 +325,15 @@ async def gather(prospect: dict, say, *, use_archive=True) -> dict:
     person, company, site = prospect["name"], prospect["company"], prospect["website"]
     school = bool(re.search(r"\.(?:edu|ac)\.|\bschool\b|\buniversity\b|\bcollege\b", f"{site} {company}", re.I))
     trouble: list[str] = []
-    team_job = team_page(site, company, person, say)
+    team_job = team_page(site, company, person, say) if site else _nothing()
     jobs = [apis.search(f"{person} {company} {prospect.get('role', '')}".strip(), n=6), apis.podcasts(person), apis.filings(company, person, today)]
-    if school:
+    if school and site:
         jobs.append(apis.search(f"{company} mandatory public disclosure principal", domains=[names.site_of(site)], n=3))
     (team, home), *rest = await _all(team_job, *jobs, trouble=trouble)
     for t in dict.fromkeys(trouble):
         say(t, "warn")
     docs = [d for group in rest for d in group]
-    if team is None and any(names.site_of(d["url"]) == names.site_of(site) for d in docs):
+    if site and team is None and any(names.site_of(d["url"]) == names.site_of(site) for d in docs):
         for d in docs:
             if names.site_of(d["url"]) == names.site_of(site) and re.search(r"leader|team|about|disclosure", d["url"], re.I):
                 try:
@@ -350,6 +350,10 @@ async def gather(prospect: dict, say, *, use_archive=True) -> dict:
         say("Not on today's team page. Looking for the last archived copy that showed them")
         last = await apis.last_listed(team["url"], person)
     return {"team": team, "home": home, "people": people, "docs": docs, "last_seen": last, "trouble": trouble}
+
+
+async def _nothing() -> tuple[None, None]:
+    return None, None
 
 
 async def _all(team_job, *jobs, trouble):

@@ -199,7 +199,7 @@
  },
  {
   "id": "left",
-  "order": 2,
+  "order": 3,
   "made_up": false,
   "saved_on": "27 December 2026",
   "situation": "Someone who has left",
@@ -263,7 +263,7 @@
  },
  {
   "id": "earlier_job",
-  "order": 3,
+  "order": 4,
   "made_up": false,
   "saved_on": "27 December 2026",
   "situation": "Great quotes from an earlier job",
@@ -485,7 +485,7 @@
  },
  {
   "id": "bad_news",
-  "order": 4,
+  "order": 5,
   "made_up": true,
   "situation": "The biggest news is bad news",
   "expect": "The job cuts are left out, a safer hook is used, and hurtful words are banned",
@@ -701,7 +701,7 @@
  },
  {
   "id": "quiet",
-  "order": 5,
+  "order": 6,
   "made_up": true,
   "situation": "Someone with no public profile",
   "expect": "It finds a hook in her team's job ads and suggests a short message",
@@ -905,7 +905,7 @@
  },
  {
   "id": "nothing",
-  "order": 6,
+  "order": 7,
   "made_up": true,
   "situation": "Nothing worth saying",
   "expect": "It writes nothing, and ignores a page that tries to give the AI orders",
@@ -992,7 +992,7 @@
  },
  {
   "id": "opted_out",
-  "order": 7,
+  "order": 8,
   "made_up": true,
   "situation": "Someone who asked us to stop",
   "expect": "It stops before looking anything up",
@@ -1006,5 +1006,75 @@
   "identity_docs": [],
   "docs": [],
   "ai": {}
+ },
+ {
+  "id": "same_name",
+  "order": 2,
+  "made_up": true,
+  "situation": "Several people with the same name",
+  "expect": "No company or website is given, so it lists who it found and lets you choose",
+  "prospect": {
+   "name": "Meera Nair",
+   "role": "",
+   "company": "",
+   "website": "",
+   "note": ""
+  },
+  "people": [
+   {
+    "kind": "article",
+    "url": "https://supportsummit.example/speakers",
+    "title": "Support Summit speakers",
+    "publisher": "Support Summit",
+    "days_ago": 60,
+    "text": "On the panel: Meera Nair, Head of Customer Support, Larkfield Pay"
+   },
+   {
+    "kind": "article",
+    "url": "https://foodscience.example/people",
+    "title": "Food science at Solvik University",
+    "publisher": "Solvik University",
+    "days_ago": 150,
+    "text": "Dr. Meera Nair is a lecturer in nutrition at Solvik University. She studies school meals."
+   },
+   {
+    "kind": "article",
+    "url": "https://buildnews.example/orrin",
+    "title": "Orrin Homes names new site lead",
+    "publisher": "Build News",
+    "days_ago": 700,
+    "text": "Meera Nair, Site Manager at Orrin Homes, will run the riverside project."
+   }
+  ],
+  "team": null,
+  "identity_docs": [],
+  "docs": [],
+  "ai": {
+   "who": {
+    "people": [
+     {
+      "doc": "W1",
+      "company": "Larkfield Pay",
+      "role": "Head of Customer Support",
+      "now": true,
+      "quote": "Meera Nair, Head of Customer Support, Larkfield Pay"
+     },
+     {
+      "doc": "W2",
+      "company": "Solvik University",
+      "role": "Lecturer in nutrition",
+      "now": true,
+      "quote": "Meera Nair is a lecturer in nutrition at Solvik University"
+     },
+     {
+      "doc": "W3",
+      "company": "Orrin Homes",
+      "role": "Site Manager",
+      "now": true,
+      "quote": "Meera Nair, Site Manager at Orrin Homes"
+     }
+    ]
+   }
+  }
  }
 ]

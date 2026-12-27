@@ -30,7 +30,8 @@
 2. Someone who has left, then the replacement
 3. The biggest news is bad news, then switch to Follow-up
 4. Someone with no public profile
-5. One live prospect of their choice, if they want
+5. Several people with the same name, then choose Larkfield Pay
+6. One live prospect of their choice, if they want
 
 If the internet fails, the examples still work.
 

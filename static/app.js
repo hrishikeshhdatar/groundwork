@@ -62,9 +62,10 @@ function home() {
     <form id="one" class="stack">
       <div class="pair"><label>Name <span class="quiet">or leave empty to see who fits</span><input name="name" autocomplete="off" value="${esc(pre.name)}" placeholder="First and last name"></label>
       <label>Job title <span class="quiet">as on your list</span><input name="role" autocomplete="off" value="${esc(pre.role)}"></label></div>
-      <div class="pair"><label>Company<input name="company" autocomplete="off" value="${esc(pre.company)}"></label>
-      <label>Company website<input name="website" autocomplete="off" required value="${esc(pre.website)}" placeholder="company.com" inputmode="url"></label></div>
+      <div class="pair"><label>Company <span class="quiet">if you know it</span><input name="company" autocomplete="off" value="${esc(pre.company)}"></label>
+      <label>Company website <span class="quiet">optional</span><input name="website" autocomplete="off" value="${esc(pre.website)}" placeholder="company.com" inputmode="url"></label></div>
       <details><summary>Add something only you can see</summary><label><span class="quiet">A LinkedIn post, a line from a call or an event. It goes through the same checks as everything else.</span><textarea name="note">${esc(pre.note)}</textarea></label></details>
+      <p class="small quiet">Without a website, the app lists everyone it finds with that name, and you choose.</p>
       ${channelPicker()}
       <button class="btn main">Start research</button>
     </form>
@@ -75,7 +76,7 @@ function home() {
   <section aria-labelledby="ex">
     <h2 id="ex">Try a situation</h2>
     <p class="small quiet">Pages are saved, so these always work. The checks run for real.</p>
-    <div class="gap">${boot.cases.map((c) => `<button class="example" data-case="${c.id}"><span class="what">${esc(c.situation)}</span><span class="who">${esc(c.prospect.name)}, ${esc(c.prospect.role)}, ${esc(c.prospect.company)}${c.made_up ? ' <span class="badge">made up</span>' : ""}</span><span class="small quiet">${esc(c.expect)}</span></button>`).join("")}</div>
+    <div class="gap">${boot.cases.map((c) => `<button class="example" data-case="${c.id}"><span class="what">${esc(c.situation)}</span><span class="who">${esc([c.prospect.name, c.prospect.role, c.prospect.company].filter(Boolean).join(", "))}${c.made_up ? ' <span class="badge">made up</span>' : ""}</span><span class="small quiet">${esc(c.expect)}</span></button>`).join("")}</div>
   </section></div>`;
   $("#one").onsubmit = attempt(async (e) => { const f = Object.fromEntries(new FormData(e.target)); const { channel, ...prospect } = f; go(`/runs/${(await api("/api/runs", "POST", { prospect, channel })).id}`); });
   main.querySelectorAll("[data-case]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await api("/api/runs", "POST", { case: b.dataset.case })).id}`)));
@@ -117,7 +118,7 @@ function drawRun(run) {
   const done = ["ready", "approved"].includes(run.status) && run.drafts[run.channel];
   const how = run.mode === "saved" ? `Saved example${run.ai === "saved" ? ", with written answers standing in for the AI" : run.ai === "live" ? ", read by the live AI" : ""}` : "Live";
   main.innerHTML = `<div class="run${run.busy ? "" : " over"}"><aside class="steps" aria-label="Steps"><ol>${steps}</ol></aside><div class="stack">
-    <div class="head"><div><h1>${esc(p.name || p.company)}</h1><p class="quiet">${esc([(per && per.role) || p.role, p.company].filter(Boolean).join(", "))}</p></div><span class="badge">${esc(how)}</span></div>
+    <div class="head"><div><h1>${esc(p.name || p.company)}</h1><p class="quiet">${esc([(per && per.role) || p.role, p.company].filter(Boolean).join(", "))}${run.site_found ? `. <span class="small">Website found by the app: ${esc(p.website)}</span>` : ""}</p></div><span class="badge">${esc(how)}</span></div>
     ${run.busy ? liveView(run, active) : ""}
     ${run.status === "failed" ? `<section class="sheet stack"><h2>It stopped</h2><p>${esc(run.headline)}</p><button class="btn main" id="retry">Try again</button></section>` : ""}
     ${run.question ? question(run) : ""}
@@ -144,7 +145,7 @@ function question(run) {
   const q = run.question, canPaste = q.kind === "held";
   return `<section class="sheet ask"><h2>${esc(q.title)}</h2><p class="lede">${esc(q.text)}</p>
     ${q.again ? `<p class="small quiet gap">Worth another look after ${new Date(q.again).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.</p>` : ""}
-    ${q.options.length ? `<div class="choices">${q.options.map((o) => `<button class="choice" data-answer="${esc(o.id)}"><b>${esc(o.label)}</b><span>${esc(o.detail)}</span></button>`).join("")}</div>` : ""}
+    ${q.options.length ? `<div class="choices">${q.options.map((o) => `<button class="choice" data-answer="${esc(o.id)}"><b>${esc(o.label)}</b><span>${esc(o.detail)}</span>${o.quote ? `<span class="said">“${esc(o.quote)}”</span>` : ""}</button>${link(o.url) ? `<a class="small see" href="${link(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="See the source for ${esc(o.label)}">See the source</a>` : ""}`).join("")}</div>` : ""}
     ${canPaste ? noteForm() : ""}</section>`;
 }
 const noteForm = () => `<form id="note" class="stack gap"><label>Paste something the app couldn't see<textarea name="text" required placeholder="A LinkedIn post, a line from a call"></textarea></label><button class="btn">Judge this too</button></form>`;
@@ -214,7 +215,7 @@ function hooksList(run) {
 function wire(run) {
   const id = run.id, post = (a, b = {}) => api(`/api/runs/${id}/${a}`, "POST", b), on = (s, f) => { const el = $(s); if (el) el.onclick = attempt(f); };
   const again = () => { clearTimeout(timer); return refresh(); };
-  main.querySelectorAll("[data-answer]").forEach((b) => b.onclick = attempt(async () => { const r = await post("answer", { option: b.dataset.answer }); if (r.prefill) { sessionStorage.setItem("prefill", JSON.stringify(r.prefill)); go("/"); toast("Add their new company's website to go on."); } else if (r.id !== id) go(`/runs/${r.id}`); else await again(); }));
+  main.querySelectorAll("[data-answer]").forEach((b) => b.onclick = attempt(async () => { const r = await post("answer", { option: b.dataset.answer }); if (r.prefill) { sessionStorage.setItem("prefill", JSON.stringify(r.prefill)); go("/"); toast(r.say || "Add what you know about their new job."); } else if (r.id !== id) go(`/runs/${r.id}`); else await again(); }));
   main.querySelectorAll("[data-channel]").forEach((b) => b.onclick = attempt(async () => { if (b.dataset.channel !== run.channel) { await post("write", { channel: b.dataset.channel }); await again(); } }));
   main.querySelectorAll("[data-pick]").forEach((b) => b.onclick = attempt(async () => { await post("pick", { option: b.dataset.pick }); await again(); }));
   main.querySelectorAll("[data-feedback]").forEach((b) => b.onclick = attempt(async () => { await post("feedback", { value: b.dataset.feedback }); toast("Noted. It counts on the dashboard."); await again(); }));

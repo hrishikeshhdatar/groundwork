@@ -105,3 +105,5 @@ mark.hot, .on mark { background: var(--marker); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .nowrap, .table .state { white-space: nowrap; }
 .offscreen { position: fixed; top: 0; left: -200vw; }
+.choice .said { display: block; font-family: var(--voice); margin-top: .35rem; color: var(--ink); }
+.see { justify-self: start; margin: -.3rem 0 .5rem; }

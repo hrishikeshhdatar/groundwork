@@ -14,7 +14,7 @@ On a Mac or Linux, in this folder:
 bash start.sh
 ```
 
-The first time, it asks for two free keys: one for the AI, from [Gemini](https://aistudio.google.com/apikey) or [OpenRouter](https://openrouter.ai/settings/keys), and one from [Tavily](https://app.tavily.com), which searches the web. It tries each one and saves them on your computer only. `bash start.sh keys` changes them. Skip them and the seven saved examples still work from start to finish.
+The first time, it asks for two free keys: one for the AI, from [Gemini](https://aistudio.google.com/apikey) or [OpenRouter](https://openrouter.ai/settings/keys), and one from [Tavily](https://app.tavily.com), which searches the web. It tries each one and saves them on your computer only. `bash start.sh keys` changes them. Skip them and the eight saved examples still work from start to finish.
 
 On Windows, or by hand: Python 3.12 or newer, `pip install -r requirements.txt`, copy `.env.example` to `.env` and add the keys, then `uvicorn app.main:app`.
 
@@ -49,6 +49,7 @@ The full map with every decision is in [docs/PROCESS.md](docs/PROCESS.md).
 
 ```
 app/engine.py            the seven steps in order
+app/steps/who.py         which person with this name, when no website is given
 app/steps/identity.py    is this the right person?
 app/steps/research.py    finding hooks, proving them, judging them
 app/steps/draft.py       writing and the cold read
@@ -73,11 +74,11 @@ The tests use a made-up internet and a scripted AI, so they need no keys. They d
 
 ## What it assumes
 
-- A prospect is a named person at a company. With only a company, it suggests who to pick.
+- A prospect is a named person at a company. With only a company, it suggests who to pick. With only a name, it lists who it finds at each company and asks.
 - LinkedIn's terms forbid automated reading, so the rep pastes what they see there.
 - Only working life counts. A private reason for leaving a job is never shown.
 - The points are a judgement, not a measurement. They can be changed on the "What you sell" page.
-- Loopback, the sample product, is made up, and so are four of the seven examples. They're marked.
+- Loopback, the sample product, is made up, and so are five of the eight examples. They're marked.
 
 ## What it can't do
 

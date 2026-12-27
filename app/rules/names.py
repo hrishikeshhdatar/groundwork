@@ -79,10 +79,28 @@ def company_key(name: str) -> str:
     return " ".join(short or w)
 
 
+_ADDED = {"hq", "app", "inc", "group", "global", "official", "co", "corp", "company", "labs", "software", "tech", "online", "india", "usa", "uk", "bank", "get", "try", "join", "go", "use", "my", "the", "with", "team"}
+
+
+def own_address(site: str, company: str) -> bool:
+    """Does this address look like this company's own? larkfieldpay.com and larkfield.io do for Larkfield Pay."""
+    stem, key = "".join(words(site_of(site).split(".")[0].replace("-", " "))), company_key(fold(company)).replace(" ", "")
+    if len(stem) < 2 or not key:
+        return False
+    initials = "".join(w[0] for w in words(fold(company)))
+    extra = stem.replace(key, "", 1) if key in stem else None  # acmehq is Acme's. acmefans isn't.
+    return stem == key or (len(initials) > 2 and stem == initials) or (len(stem) >= 4 and key.startswith(stem)) or extra in _ADDED
+
+
 def same_company(a: str, b: str) -> bool:
     x, y = company_key(a).replace(" ", ""), company_key(b).replace(" ", "")
     return bool(x) and x == y
 
+
+# Pages about a company, not the company's own site.
+NOT_OWN_SITE = {"linkedin.com", "facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com", "crunchbase.com", "google.com", "gmail.com", "outlook.com", "yahoo.com", "hotmail.com", "wikipedia.org",
+                 "glassdoor.com", "indeed.com", "linktr.ee", "medium.com", "naukri.com", "bit.ly",
+                "theorg.com", "zoominfo.com", "rocketreach.co", "apollo.io", "signalhire.com", "contactout.com", "bloomberg.com", "reuters.com", "github.com", "g2.com", "ambitionbox.com"}
 
 # Company names that are also ordinary words. These count only when written with a capital.
 _ORDINARY = {"target", "apple", "gap", "block", "notion", "square", "stripe", "box", "slack", "zoom", "shell", "visa", "orange", "sage", "monday", "bolt", "ramp", "gusto", "loom",

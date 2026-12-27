@@ -9,7 +9,7 @@ from app.sources import net
 from tests.conftest import H, settle
 
 
-@pytest.mark.parametrize("case,status", [("their_words", "ready"), ("left", "question"), ("earlier_job", "ready"), ("bad_news", "ready"), ("quiet", "ready"), ("nothing", "held"), ("opted_out", "stopped")])
+@pytest.mark.parametrize("case,status", [("their_words", "ready"), ("left", "question"), ("earlier_job", "ready"), ("bad_news", "ready"), ("quiet", "ready"), ("same_name", "question"), ("nothing", "held"), ("opted_out", "stopped")])
 def test_every_saved_example_ends_as_promised(web, case, status):
     r = settle(web, web.post("/api/runs", json={"case": case}).json()["id"])
     assert r["status"] == status, r["headline"]
@@ -48,7 +48,7 @@ def test_requests_from_other_sites_are_refused(web):
     assert TestClient(app).post("/api/runs", json={"case": "nothing"}).status_code == 403
 
 
-@pytest.mark.parametrize("p,part", [({"name": "Jo Park"}, "website"), ({"name": "Jo", "website": "acme.com"}, "first and last"), ({"name": "Jo Park", "website": "not a site"}, "website")])
+@pytest.mark.parametrize("p,part", [({"name": "Jo Park"}, "website"), ({"role": "CMO"}, "name or a company"), ({"name": "Jo", "website": "acme.com"}, "first and last"), ({"name": "Jo Park", "website": "not a site"}, "website")])
 def test_the_form_says_what_is_missing(web, p, part):
     r = web.post("/api/runs", json={"prospect": p})
     assert r.status_code == 422 and part in r.json()["detail"]
@@ -57,7 +57,7 @@ def test_the_form_says_what_is_missing(web, p, part):
 def test_csv(web, world):
     world["ai"]["IdentityRead"] = [{"claims": []}]
     r = web.post("/api/runs/csv", json={"text": "Name,Title,Company,Website\nJo Park,CMO,Acme,acme.com\nJo Park,CMO,Acme,acme.com\nNo Site,CEO,Beta,\n"}).json()
-    assert len(r["started"]) == 1 and len(r["skipped"]) == 2
+    assert len(r["started"]) == 2 and len(r["skipped"]) == 1  # A missing website is fine now. A repeat isn't.
 
 
 def test_daily_limit(web, world, monkeypatch):

@@ -44,6 +44,15 @@ async def search(query: str, *, topic="general", days: int | None = None, domain
                 via_search=True) for x in found if isinstance(x, dict) and x.get("url") and "linkedin.com" not in x["url"]]
 
 
+async def gather_searches(queries: list[str], *, n=6) -> list[dict]:
+    """Several searches at once. One may fail. If all do, search is down."""
+    done = await asyncio.gather(*(search(q, n=n) for q in queries), return_exceptions=True)
+    down = [r for r in done if isinstance(r, Exception)]
+    if down and len(down) == len(done):
+        raise down[0]
+    return [d for r in done if not isinstance(r, Exception) for d in r]
+
+
 # Podcasts ---------------------------------------------------------------------------------
 
 async def podcasts(person: str) -> list[dict]:
