@@ -29,6 +29,8 @@ GEMINI_WRITER = env("GEMINI_WRITER_MODEL", "gemini-3.8-flash")  # writes and rea
 GEMINI_SPARE = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"]  # If those two are full or gone.
 # Any service that speaks the OpenAI chat format, such as Groq, can be used instead.
 OPENAI_KEY, OPENAI_BASE, OPENAI_MODEL = env("OPENAI_API_KEY"), env("OPENAI_BASE_URL", "https://api.groq.com/openai/v1"), env("OPENAI_MODEL")
+if env("OPENROUTER_API_KEY"):  # One setting is enough for OpenRouter.
+    OPENAI_KEY, OPENAI_BASE, OPENAI_MODEL = env("OPENROUTER_API_KEY"), "https://openrouter.ai/api/v1", env("OPENROUTER_MODEL", "openrouter/free")
 TAVILY_KEY = env("TAVILY_API_KEY")
 ON_VERCEL = bool(env("VERCEL"))
 # Vercel can pause a server once it has replied. There, a run is done inside a request that stays open.

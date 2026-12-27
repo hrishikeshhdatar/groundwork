@@ -22,10 +22,10 @@ Open http://localhost:8000.
 
 ## Put it online with Vercel (free)
 
-1. Install [Node.js](https://nodejs.org). In this folder, run `npx vercel --prod --yes`. It opens a sign-in page the first time, then gives you the link.
-2. In the Vercel project, open Storage and add a Neon Postgres database. It sets `DATABASE_URL` by itself. Without it, runs can disappear.
-3. In Settings, then Environment Variables, add `GEMINI_API_KEY` ([free tier](https://aistudio.google.com/apikey)), `TAVILY_API_KEY` ([free credits](https://app.tavily.com)) and, if you want US filings, `CONTACT_EMAIL`.
-4. Run `npx vercel --prod --yes` again, so it picks them up. `/healthz` should say `true` for `ai`, `search` and `keeps_runs`.
+1. At [vercel.com/new](https://vercel.com/new), import this repository. Every push to `main` then updates the site by itself.
+2. In the project, open Storage and add a Neon Postgres database. It sets `DATABASE_URL`. Without it, runs can disappear and the dashboard can be wrong.
+3. In Settings, Environment Variables, add `TAVILY_API_KEY` and either `GEMINI_API_KEY` or `OPENROUTER_API_KEY`. Add `CONTACT_EMAIL` if you want US filings.
+4. Redeploy once, so it picks them up. `/healthz` should say `true` for `ai`, `search` and `keeps_runs`.
 
 Vercel can pause a server once it has replied, and stops any request after 300 seconds. So there the browser asks for each run's work in a request that stays open, and a lock in the database stops two servers doing the same run. Keep the page open while a list of prospects runs.
 
