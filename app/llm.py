@@ -60,7 +60,7 @@ def _choices(write: bool) -> list[tuple]:
     out = []
     if config.GEMINI_KEY:
         first, second = (config.GEMINI_WRITER, config.GEMINI_MODEL) if write else (config.GEMINI_MODEL, config.GEMINI_WRITER)
-        out += [(_gemini, m) for m in dict.fromkeys([first, second, *config.GEMINI_SPARE])]
+        out += [(_gemini, m) for m in dict.fromkeys([first, second, *config.GEMINI_SPARE] if write else [first, *[m for m in config.GEMINI_SPARE if "lite" in m], second, *config.GEMINI_SPARE])]
     if config.OPENAI_KEY and config.OPENAI_MODEL:
         out += [(_openai, m.strip()) for m in config.OPENAI_MODEL.split(",") if m.strip()]
     awake = [c for c in out if _resting.get(c[1], 0) < time.time()]

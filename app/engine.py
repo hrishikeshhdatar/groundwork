@@ -167,14 +167,15 @@ async def _records(desk, run, say, brain):
 # 2 -----------------------------------------------------------------------------------------
 async def _person(desk, run, say, brain):
     p, today = run["prospect"], date.today()
-    case = brain.case
+    case, looked = brain.case, []
     if not p["website"] and not run.get("chosen") and p["name"] and not run["vouched"]:
         docs = cases.people(case) if case else await who.look(p, say)
+        looked = docs
         found = await who.find(brain, p, docs, today)
         others = [o for o in found if not names.same_company(o["company"], p["company"])]
         if others and p["company"] and found[0]["now"] and found[0]["sources"] >= 3 and names.same_company(found[0]["company"], p["company"]) and all(o["sources"] < 2 for o in others):
             others = []  # A company was given and several sources agree. One stray page with the same name isn't worth a question.
-        say(f"{len(docs)} {'page names' if len(docs) == 1 else 'pages name'} somebody called {p['name']}, , and they look like {len(found)} {'person' if len(found) == 1 else 'different people'}")
+        say(f"{len(docs)} {'page names' if len(docs) == 1 else 'pages name'} somebody called {p['name']}, and they look like {len(found)} {'person' if len(found) == 1 else 'different people'}")
         if others or not found or not p["company"]:
             q = who.question(p, found)
             run.update(status="question", headline=q["title"], question=q)
@@ -188,7 +189,7 @@ async def _person(desk, run, say, brain):
     else:
         if p["website"]:
             say(f"Starting from {names.site_of(p['website'])}, not from the name")
-        got = await identity.gather(p, say)
+        got = await identity.gather(p, say, known=looked)
     team, people = got["team"], got["people"]
     if team:
         say(f"The team page shows {len(people)} people to a visitor")
@@ -214,7 +215,7 @@ async def _person(desk, run, say, brain):
     claims = await identity.read(brain, p, docs, today, say)
     good = identity.separate(identity.proven(claims, docs, p["name"], p["company"], p["website"]), docs, p["website"], p["company"])
     say(f"{len(good)} {'source mentions' if len(good) == 1 else 'sources mention'} them by name. {sum(c['independent'] for c in good)} independent")
-    d = identity.decide(p, team, people, good, got["last_seen"], today)
+    d = identity.decide(p, team, people, good, got["last_seen"], today, got.get("profile"))
     if got.get("trouble") and d["verdict"] == "unclear" and not run["vouched"]:
         raise AIProblem(f"{got['trouble'][0]} So this check is incomplete, and it says nothing about {p['name']}. Try again later.")
     for c in d["claims"]:
@@ -265,6 +266,19 @@ async def _research(desk, run, say, brain):
     run["docs"] = {}
     merged = research.merge([d for d in docs if d["kind"] == "pasted"] + earlier + [d for d in docs if d["kind"] != "pasted"])
     kept = store(run, merged, say, prefix="D")
+    late = None if run["vouched"] else identity.late_news(person, kept, p["website"], today)
+    if late:
+        say(f"One of these pages changes the answer: {late['title']}", "bad")
+        for c in late["claims"]:
+            if c["private_reason"]:
+                c.update(quote="", title="", url="", publisher="A source")
+        run["person"] = {**late, "website": p["website"], "listed": person["listed"], "team_url": person["team_url"]}
+        stop = late["verdict"] == "stop"
+        run.update(status="stopped" if stop else "question", headline=late["title"], question={"kind": late["verdict"], "title": late["title"], "text": late["text"], "options": [] if stop else late["options"]})
+        run["steps"]["person"].update(state="stopped", result=late["title"])
+        finish(run, "research", "Found out they're gone" if late["title"].endswith("left " + p["company"]) else "Found news about their departure" if not stop else "Stopped", "stopped")
+        note(run, "Code", late["title"])
+        return
     found = []
     ads, by_code = research.team_signal(jobs, person, s, board, today)
     if ads:

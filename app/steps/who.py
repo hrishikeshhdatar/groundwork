@@ -46,7 +46,7 @@ async def look(p: dict, say) -> list[dict]:
 def options(answer: PeopleFound, docs: dict[str, dict], p: dict, today: date) -> list[dict]:
     """One choice per person, checked by code. What the rep typed comes first, then today's jobs, then the newest."""
     groups: list[dict] = []
-    p_name, typed = p["name"], p["company"]
+    p_name, typed, role = p["name"], p["company"], p.get("role", "")
     for f in answer.people:
         d = docs.get(f.doc)
         whole = f"{d['title']}\n{d['text']}" if d else ""
@@ -72,7 +72,7 @@ def options(answer: PeopleFound, docs: dict[str, dict], p: dict, today: date) ->
     for p in people:
         p.sort(key=lambda g: (names.same_company(g["company"], typed), g["now"], len(g["docs"]), g["date"] or ""), reverse=True)
         chosen.append((p[0], [g for g in p[1:]]))
-    chosen.sort(key=lambda x: (names.same_company(x[0]["company"], typed), x[0]["now"], x[0]["date"] or "", len(x[0]["docs"])), reverse=True)
+    chosen.sort(key=lambda x: (names.same_company(x[0]["company"], typed), names.role_likeness(role, x[0]["role"]) if role else 0, x[0]["now"], x[0]["date"] or "", len(x[0]["docs"])), reverse=True)
     out = []
     for i, (g, rest) in enumerate(chosen[:MOST]):
         when = dates.parse(g["date"])

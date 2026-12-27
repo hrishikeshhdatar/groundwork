@@ -436,7 +436,7 @@ def stats(request: Request):
     secs = [r["working_ms"] / 1000 for r in drafted if r["working_ms"] and r["mode"] == "live"]
     return {"runs": len(runs), "waiting": len(by("ready", "question")), "approved": len(approved), "drafted": len(drafted),
             "unedited": sum(not any(r["drafts"][c].get("edited") for c in engine.approved(r)) for r in approved),
-            "stopped": sum(r["status"] in ("stopped", "held") or bool(r["steps"]["person"]["state"] == "stopped") or r["steps"]["hook"]["state"] == "stopped" for r in done), "done": len(done),
+            "stopped": sum(r["status"] in ("stopped", "held") or r["steps"]["person"]["state"] in ("stopped", "ask") or r["steps"]["hook"]["state"] == "stopped" or bool(r.get("vouched") or r.get("chosen")) for r in done), "done": len(done),
             "seconds": round(statistics.median(secs), 1) if secs else None, "timed": len(secs), "hooks": sum(len(r["hooks"]) for r in runs), "turned_down": sorted(reasons.items(), key=lambda x: -x[1]),
             "identity": {"confirmed": len(sure), "checked": sum(bool(r.get("feedback")) for r in sure), "wrong": sum(r.get("feedback") == "wrong" for r in sure)},
             "live": sum(r["mode"] == "live" for r in runs)}
