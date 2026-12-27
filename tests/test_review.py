@@ -161,3 +161,11 @@ def test_a_finding_filed_under_the_wrong_page_gets_the_right_date(web, world):
 def test_invented_bad_news_does_not_trigger_the_warning(web, world):
     set_up(world, ResearchRead=[{"findings": [FOUND, {**FOUND, "quote": "Acme will lay off a thousand people next week", "kind": "their_company", "sensitive": "job_cuts"}]}])
     assert start(web)["care"] is None
+
+
+def test_opting_out_nobody_does_not_block_a_company(web, world):
+    people(world, [])
+    rid = web.post("/api/runs", json={"prospect": {"company": "Acme"}}).json()["id"]
+    settle(web, rid)
+    assert web.post(f"/api/runs/{rid}/optout", json={}).status_code == 422
+    assert web.get("/api/contacts").json() == [] or all(c["name"] for c in web.get("/api/contacts").json() if c["company"] == "Acme")

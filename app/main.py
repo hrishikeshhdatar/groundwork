@@ -407,6 +407,8 @@ async def act(request: Request, rid: str, action: str, body: Act):
         engine.note(run, "You", "Checked it by hand: right person" if body.value == "right" else "Checked it by hand: wrong person")
     elif action == "optout":
         p = run["prospect"]
+        if not p["name"].strip():  # Without a name this would block the whole company.
+            raise HTTPException(422, "Choose the person first. Whole companies are added on the Do not contact page.")
         db.add_contact(did, {"name": p["name"], "company": p["company"], "status": "do_not_contact", "note": body.text.strip()[:300], "owner": ""})
         run.update(status="rejected", headline="Added to do not contact", next=None)
         engine.note(run, "You", "Added them to the do-not-contact list")
