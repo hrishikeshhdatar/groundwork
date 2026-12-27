@@ -95,3 +95,33 @@ async def test_a_slow_model_is_skipped_next_time(monkeypatch):
         await llm.ask(ColdRead, "s", "p", write=True)
     assert asked.count(config.GEMINI_WRITER) == 1 and len(asked) == 3
     llm._resting.clear()
+
+
+def test_a_slow_model_gets_company(monkeypatch):
+    """The second model starts alongside, and the first good answer wins."""
+    import asyncio
+
+    from pydantic import BaseModel
+
+    from app import llm
+
+    class Answer(BaseModel):
+        x: int
+
+    async def model(system, prompt, name):
+        await asyncio.sleep({"slow": 5, "quick": 0.02, "broken": 0.01}[name])
+        if name == "broken":
+            raise ValueError("no")
+        return '{"x": 1}' if name == "quick" else '{"x": 2}'
+
+    llm._resting.clear()
+    monkeypatch.setattr(llm.config, "HAS_AI", True)
+    monkeypatch.setattr(llm, "SLOW", {False: 0.05, True: 0.05})
+    for order in (["slow", "quick"], ["broken", "quick"]):
+        monkeypatch.setattr(llm, "_choices", lambda write, o=order: [(model, n) for n in o])
+        assert asyncio.run(asyncio.wait_for(llm.ask(Answer, "s", "p"), 4)).x == 1
+    assert "slow" in llm._resting
+    monkeypatch.setattr(llm, "_choices", lambda write: [(model, "slow"), (model, "broken")])
+    monkeypatch.setattr(llm, "PATIENCE", 6)
+    assert asyncio.run(asyncio.wait_for(llm.ask(Answer, "s", "p"), 8)).x == 2  # A broken helper doesn't spoil the slow answer.
+    llm._resting.clear()

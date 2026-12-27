@@ -76,5 +76,5 @@ Every line in the second table has a test in `tests/test_review.py`.
 ## What this doesn't show
 
 - How often it's right on real people. Six real people and one common name is too few for a percentage. Use `scripts/live_check.py` on a longer list and check each by hand.
-- The free AI models are sometimes full. Another one takes over, which can add 10 to 30 seconds.
+- The free AI models are sometimes full. If one is slow, a second one starts alongside and the first answer wins.
 - Whether these messages get replies. Only sending them would tell.

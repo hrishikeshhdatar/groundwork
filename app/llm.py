@@ -16,6 +16,7 @@ class AIProblem(Exception):
 
 
 PATIENCE = 18  # Seconds for one answer. Then another model gets its turn.
+SLOW = {False: 6, True: 13}  # Seconds before a second model starts alongside, when reading and when writing.
 REST = 180  # Seconds a full or slow model is left alone.
 _no_level: set[str] = set()
 _resting: dict[str, float] = {}
@@ -74,6 +75,34 @@ def _json(text: str) -> str:
     return text[a:b + 1] if 0 <= a < b else text
 
 
+async def _first(choices: list[tuple], at: int, system: str, prompt: str, slow: float) -> tuple[str, str]:
+    """One model answers. If it's slow, the next one starts alongside, and the first good answer wins."""
+    spare = at + 1 < len(choices)
+    start = lambda i: asyncio.create_task(choices[i][0](system, prompt, choices[i][1]))
+    tasks = {start(at): choices[at][1]}
+    main, error = next(iter(tasks)), None
+    try:
+        async with asyncio.timeout(PATIENCE if spare else 50):
+            await asyncio.wait(tasks, timeout=slow if spare else None)
+            if not main.done() and spare:
+                tasks[start(at + 1)] = choices[at + 1][1]
+            waiting = set(tasks)
+            while waiting:
+                done, waiting = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+                for t in sorted(done, key=lambda t: t is not main):
+                    if t.exception() is None:
+                        if t is not main:
+                            _resting[choices[at][1]] = time.time() + REST
+                            print(f"ai {choices[at][1]} was slow, {tasks[t]} answered first", flush=True)
+                        return t.result(), tasks[t]
+                    error = main.exception() if main.done() else t.exception()
+            raise error
+    finally:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def ask(shape: type[BaseModel], system: str, prompt: str, *, write: bool = False) -> BaseModel:
     if not config.HAS_AI:
         raise AIProblem("No AI key is set, so nothing can be read or written live. Add GEMINI_API_KEY to the app's settings.")
@@ -84,8 +113,7 @@ async def ask(shape: type[BaseModel], system: str, prompt: str, *, write: bool =
         call, model = choices[at]
         wait, begun, how = 2, time.time(), "ok"
         try:
-            async with asyncio.timeout(PATIENCE if at + 1 < len(choices) else 50):
-                text = await call(system, prompt + problem, model)
+            text, model = await _first(choices, at, system, prompt + problem, SLOW[write])
             return shape.model_validate_json(_json(text))
         except ValidationError as e:
             first = e.errors()[0]
