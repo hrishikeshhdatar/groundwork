@@ -1,4 +1,4 @@
-# The stress test, 27 December 2026
+# The stress tests, 27 and 28 December 2026
 
 The question was: how would somebody who does this for a living break it?
 
@@ -44,7 +44,37 @@ The later rounds went on finding misses in unusual wordings. So these rules will
 - All seven examples and all five kinds of message in a real browser, on one server with SQLite and on two servers with one Postgres.
 - Typed-in scripts are shown as text and never run.
 
+## The review with real people, 28 December
+
+The first test used cases I made up. This one ran real people from different industries on the live site and compared the answers with the web. It found worse mistakes than the made-up cases did.
+
+| Prospect | First answer | What was true | Now |
+| --- | --- | --- | --- |
+| Ashok Vaswani, CEO, Kotak Mahindra Bank | A finished message, built on a page titled "Why Ashok Vaswani Is Stepping Down" | He announced in June that he leaves on 31 December | It stops and says he's leaving |
+| Nickle LaMoreaux, HR chief, IBM | "Has left IBM" | She still works there | Confirmed |
+| Kory Marchisotto, marketing chief, e.l.f. Beauty | "Only one source" | She was promoted to president of brands | A promotion isn't a departure any more. The next run still asked who was meant, and that is fixed too, but only checked in a test |
+| Declan Ivory, support VP, Intercom | "Couldn't find" him | 19 sources named him | Confirmed |
+| Kelly Hancock, caregiver chief, Cleveland Clinic | "Only one source" | She works there | Confirmed |
+
+| What was wrong | Now |
+| --- | --- |
+| Research could turn up a departure, and nobody asked again whether it's the right person | It asks again after research |
+| A newer page that uses the old title cancelled an announced exit | The announcement stands |
+| "Her successor, Nickle LaMoreaux… has decided to retire" was read as LaMoreaux retiring | The successor is the one who arrives |
+| All podcasts on Apple counted as one source, because they share an address | Each show counts by itself. People directories count as one together |
+| Sources over a year old were dropped before dates were compared, so a 2020 line beat one from 2025 | All dates are compared |
+| A quote by somebody else in the same article could become "you said" | The name next to the quote is checked |
+| A finding filed under the wrong page got that page's date and link | The right page is looked up |
+| Ten days after job cuts, a hook about people fearing for their jobs was allowed | A hook that touches the bad news is turned down |
+| One person's old and new jobs were listed as different people | One person is one choice |
+| Looking at another message undid an approval | Each message is approved by itself |
+| Drafts repeated their words as if they were ours, or said "we" about them | Both are blocked |
+| A new visitor saw an empty dashboard | One button fills it with the examples |
+
+Every line in the second table has a test in `tests/test_review.py`.
+
 ## What this doesn't show
 
-- How well the live AI reads real pages and writes. That needs keys and real prospects. Use `scripts/live_check.py`.
+- How often it's right on real people. Six real people and one common name is too few for a percentage. Use `scripts/live_check.py` on a longer list and check each by hand.
+- The free AI models are sometimes full. Another one takes over, which can add 10 to 30 seconds.
 - Whether these messages get replies. Only sending them would tell.

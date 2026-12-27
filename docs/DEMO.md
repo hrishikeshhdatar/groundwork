@@ -5,6 +5,8 @@
 - Open the link a few minutes early. Check that `/healthz` says `true` for `ai`, `search` and `keeps_runs`.
 - Run each example below once. Read the drafts, because a live AI words them differently each time.
 - Pick two live prospects you have already tried that day.
+- A new browser starts with an empty dashboard. Press "Fill it with the examples" first.
+- The live limit is 15 runs per browser and 30 in all per day, to protect the free search credits. Don't use them up on the day itself.
 - Use your own voice. The brief asks for no AI voice, no slides and at most 5 minutes.
 
 ## The video, 4 minutes 30
@@ -22,7 +24,7 @@
 
 **3:35, a live prospect.** Type one in. If it asks you or writes nothing, that's a good result. Say so.
 
-**4:10, dashboard and close.** "It stops more often than it writes. That's the point. Next I'd connect the CRM and tune the points on real replies."
+**4:10, dashboard and close.** "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
 
 ## In the interview, in this order
 
@@ -43,7 +45,7 @@ If the internet fails, the examples still work.
 
 **How do you know it works?** The tests cover the rules. For live quality I ran N prospects with `scripts/live_check.py` and checked them by hand. *(Run it, and use your real numbers.)*
 
-**How did you test it?** With four rounds of attacks, described in `docs/STRESS_TEST.md`. Pick one you can explain well. The "former Google executive" one is short and memorable. Say plainly what is still unmeasured.
+**How did you test it?** With four rounds of attacks, described in `docs/STRESS_TEST.md`. Then real people, which found worse mistakes. The best story: it wrote to a bank's CEO from an article about him stepping down. Now research can overturn the identity check. Say plainly what is still unmeasured.
 
 **Why no LinkedIn?** Its terms forbid automated reading. The rep can paste a post, and it goes through the same checks.
 

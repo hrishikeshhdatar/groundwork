@@ -39,7 +39,9 @@ flowchart TD
 
 **Hidden names don't count.** On 27 December 2026 the Freshworks leadership page still had several former leaders in its code, in pop-ups no visitor can open. A tool that searches the page for a name would say they still work there.
 
-**Two sources, and one must be independent.** The company's site and its press releases are one voice. An article that shares half its word runs with another is a copy.
+**Two sources, and one must be independent.** The company's site and its press releases are one voice. An article that shares half its word runs with another is a copy. Each podcast show is its own voice. People directories copy each other, so together they're one.
+
+**A departure counts whenever it's found.** Research reads more pages than the identity check. If one says the person is leaving, the run goes back to you before anything is written.
 
 **A failed search is not an empty search.** If search is down, the run stops and says so. It never says "nothing found" about a person because our own tool failed.
 
