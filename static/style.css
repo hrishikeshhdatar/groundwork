@@ -104,3 +104,4 @@ mark.hot, .on mark { background: var(--marker); }
 @media (max-width: 46rem) { .start, .pair { grid-template-columns: 1fr; } .hooks li { grid-template-columns: 3.4rem minmax(0, 1fr); } .hooks li > .row { grid-column: 2; } h1 { font-size: 1.6rem; } main { padding-top: 1.4rem; } .table .opt { display: none; } .table th, .table td { padding: .65rem .7rem; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .nowrap, .table .state { white-space: nowrap; }
+.offscreen { position: fixed; top: 0; left: -200vw; }

@@ -58,7 +58,7 @@ function home() {
   <section>
     <h1>Who are you writing to?</h1>
     <p class="lede">Groundwork checks that it's the right person, looks for one proven reason to write, and drafts a message around it. If there is no good reason, it says so.</p>
-    ${ai && search ? "" : `<p class="tip gap small">${!ai && !search ? "No AI or search key is set on this server, so live research is limited and no message can be written for people you type in." : !ai ? "No AI key is set on this server, so no message can be written for people you type in." : "No search key is set on this server, so live research covers podcasts, job boards and the company's own site only."} The examples work fully.</p>`}
+    ${ai && search ? "" : `<p class="tip gap small">${!ai && !search ? "No AI or search key is set on this server, so live research is limited and no message can be written for people you type in." : !ai ? "No AI key is set on this server, so no message can be written for people you type in." : "No search key is set on this server, so live research covers podcasts, job boards and the company's own site only."} ${boot.hosted ? "To fix it, add the missing key in Vercel, under Settings, Environment Variables, and deploy again." : "To fix it, press Ctrl + C in Terminal, then run <b>bash start.sh keys</b>."} The examples work fully.</p>`}
     <form id="one" class="stack">
       <div class="pair"><label>Name <span class="quiet">or leave empty to see who fits</span><input name="name" autocomplete="off" value="${esc(pre.name)}" placeholder="First and last name"></label>
       <label>Job title <span class="quiet">as on your list</span><input name="role" autocomplete="off" value="${esc(pre.role)}"></label></div>
@@ -161,6 +161,21 @@ function identity(run) {
     ${canJudge ? `<div class="row gap"><span class="small">Did you check it yourself?</span><button class="btn plain" data-feedback="right" ${run.feedback === "right" ? "disabled" : ""}>${run.feedback === "right" ? "Marked as right" : "Right person"}</button><button class="btn plain" data-feedback="wrong" ${run.feedback === "wrong" ? "disabled" : ""}>${run.feedback === "wrong" ? "Marked as wrong" : "Wrong person"}</button></div>` : ""}</details>`;
 }
 
+// The message as plain text, with the same paragraphs as on the screen.
+function plainText(run, subject = true) {
+  const d = run.drafts[run.channel], t = d.sentences.map((s) => s.text);
+  const body = run.channel === "email" && t.length > 3 ? [t[0], t.slice(1, -1).join(" "), t.at(-1)].join("\n\n") : t.join(" ");
+  return (subject && d.subject ? `Subject: ${d.subject}\n\n` : "") + body;
+}
+
+async function toClipboard(words) {
+  try { await navigator.clipboard.writeText(words); return; } catch { /* Some browsers refuse. The old way still works. */ }
+  const box = Object.assign(document.createElement("textarea"), { value: words, readOnly: true });
+  box.className = "offscreen"; document.body.append(box); box.select();
+  const ok = document.execCommand("copy"); box.remove();
+  if (!ok) throw new Error("Your browser didn't allow copying. Select the message and copy it by hand.");
+}
+
 function desk(run) {
   const d = run.drafts[run.channel], h = run.hooks.find((x) => x.id === d.hook), c = run.channel;
   const short = { email: "Email", li_note: "LinkedIn note", li_message: "LinkedIn message", followup: "Follow-up", call: "Call opener" };
@@ -174,8 +189,8 @@ function desk(run) {
     <form id="editor" class="stack hide">${d.subject || ["email", "followup"].includes(c) ? `<label>Subject<input name="subject" value="${esc(d.subject)}"></label>` : ""}<label>Message<textarea name="text" rows="8">${esc(d.sentences.map((s) => s.text).join(" "))}</textarea></label><label class="tick"><input type="checkbox" name="vouched"><span>I added facts the app can't see, and I vouch for them</span></label><div id="live"></div><div class="row"><button class="btn main">Save changes</button><button type="button" class="btn plain" id="cancel">Cancel</button></div></form>
     <div class="actions stack" id="actions">
       ${run.care && !approved ? `<div class="tip"><b>Handle with care.</b> ${run.care.news.map((n) => `${esc(n.what)}, ${esc(n.when)}`).join(". ")}. The message stays off it and avoids words that would hurt.<label class="tick gap"><input type="checkbox" id="read"><span>I've read the message with this in mind</span></label></div>` : ""}
-      ${approved ? `<p><b>Approved.</b> The app sends nothing. Copy it and send it yourself.</p><div class="row"><button class="btn main" id="copy">Copy message</button>${["email", "followup"].includes(c) ? `<a class="btn" id="mail" href="mailto:?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.sentences.map((s) => s.text).join(" "))}">Open in mail app</a>` : ""}<button class="btn plain" id="reopen">Change it</button></div>`
-      : `<div class="row"><button class="btn main" id="approve">Approve</button><button class="btn" id="edit">Edit</button><button class="btn plain" id="ask">Ask for a change</button><button class="btn plain" id="reject">Turn down</button></div>
+      ${approved ? `<p><b>Approved.</b> The app sends nothing. Copy it and send it yourself.</p><div class="row"><button class="btn main" id="copy">Copy draft</button>${["email", "followup"].includes(c) ? `<a class="btn" id="mail" href="mailto:?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(plainText(run, false))}">Open in mail app</a>` : ""}<button class="btn plain" id="reopen">Change it</button></div>`
+      : `<div class="row"><button class="btn main" id="approve">Approve</button><button class="btn" id="copy">Copy draft</button><button class="btn" id="edit">Edit</button><button class="btn plain" id="ask">Ask for a change</button><button class="btn plain" id="reject">Turn down</button></div>
       <form id="change" class="stack hide"><label>What should change?<input name="text" required maxlength="400" placeholder="Shorter, and ask about the timing"></label><button class="btn">Rewrite it</button></form>
       <form id="no" class="stack hide"><label>Why? <span class="quiet">optional</span><input name="text" maxlength="120"></label><div class="row"><button class="btn">Turn down</button><button type="button" class="btn plain" id="optout">They asked not to be contacted</button></div></form>`}
     </div></div></section>
@@ -212,7 +227,14 @@ function wire(run) {
   on("#ask", () => { $("#change").classList.toggle("hide"); $("#no").classList.add("hide"); $("#change input").focus(); });
   on("#reject", () => { $("#no").classList.toggle("hide"); $("#change").classList.add("hide"); $("#no input").focus(); });
   on("#optout", async () => { await post("optout", { text: $("#no").text.value }); toast("Added to the do-not-contact list."); await again(); });
-  on("#copy", async () => { const d = run.drafts[run.channel]; await navigator.clipboard.writeText((d.subject ? `Subject: ${d.subject}\n\n` : "") + d.sentences.map((s) => s.text).join(" ")); toast("Message copied."); });
+  on("#copy", async () => {
+    if (run.stale) throw new Error("This was checked more than a week ago. Check it again before you copy it.");
+    if ($("#read") && !$("#read").checked) throw new Error("There's bad news at this company. Tick that you've read the message with it in mind, then copy it.");
+    const bad = run.status === "approved" ? [] : run.drafts[run.channel].checks.filter((c) => !c.ok && c.hard);
+    if (bad.length) throw new Error(`Not copied yet. ${bad[0].problem}`);
+    await toClipboard(plainText(run));
+    toast(run.status === "approved" ? "Draft copied." : "Draft copied. Approve it too, so the dashboard counts it.");
+  });
   const note = $("#note"); if (note) note.onsubmit = attempt(async () => { await post("note", { text: note.text.value }); await again(); });
   const ch = $("#change"); if (ch) ch.onsubmit = attempt(async () => { await post("write", { channel: run.channel, text: ch.text.value }); await again(); });
   const no = $("#no"); if (no) no.onsubmit = attempt(async () => { await post("reject", { text: no.text.value }); await again(); });

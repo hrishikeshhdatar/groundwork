@@ -6,12 +6,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def load_dotenv():
-    f = ROOT / ".env"
-    if f.exists():
-        for line in f.read_text().splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip().strip('"\''))
+    """First the app's own .env, then the keys that scripts/add_keys.py saved in the home folder."""
+    for f in (ROOT / ".env", Path.home() / ".groundwork.env"):
+        if f.exists():
+            for line in f.read_text().splitlines():
+                if "=" in line and not line.strip().startswith("#"):
+                    k, v = line.split("=", 1)
+                    if v.strip().strip('"\''):  # An empty line in .env doesn't hide a saved key.
+                        os.environ.setdefault(k.strip(), v.strip().strip('"\''))
 
 
 load_dotenv()
@@ -24,6 +26,7 @@ def env(name: str, default: str = "") -> str:
 GEMINI_KEY = env("GEMINI_API_KEY")
 GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.5-flash-lite")     # reads and labels
 GEMINI_WRITER = env("GEMINI_WRITER_MODEL", "gemini-3.8-flash")  # writes and reads cold
+GEMINI_SPARE = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"]  # If those two are full or gone.
 # Any service that speaks the OpenAI chat format, such as Groq, can be used instead.
 OPENAI_KEY, OPENAI_BASE, OPENAI_MODEL = env("OPENAI_API_KEY"), env("OPENAI_BASE_URL", "https://api.groq.com/openai/v1"), env("OPENAI_MODEL")
 TAVILY_KEY = env("TAVILY_API_KEY")

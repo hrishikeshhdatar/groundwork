@@ -168,7 +168,7 @@ def find(request: Request, rid: str) -> dict:
 
 @app.get("/api/boot")
 def boot(request: Request):
-    return {"held": config.HELD, "cases": cases.listed(), "channels": {k: v["label"] for k, v in drafts.CHANNELS.items()}, "steps": engine.STEPS, "seller": engine.seller_of(request.state.desk),
+    return {"held": config.HELD, "hosted": config.ON_VERCEL, "cases": cases.listed(), "channels": {k: v["label"] for k, v in drafts.CHANNELS.items()}, "steps": engine.STEPS, "seller": engine.seller_of(request.state.desk),
             "keys": {"ai": config.HAS_AI, "search": config.HAS_SEARCH}, "functions": {k: v[0] for k, v in names.FUNCTIONS.items()}, "statuses": STATUS, "byHand": BY_HAND_MINUTES,
             "weights": DEFAULT_WEIGHTS, "levels": {k: v[1] for k, v in LEVELS.items()}, "csvMax": config.CSV_MAX}
 

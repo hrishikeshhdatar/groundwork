@@ -8,15 +8,17 @@ Built for the Zamp case study, PS-3: personalised outreach, from prospect to dra
 
 ## Run it on your computer
 
-You need Python 3.12 or newer.
+On a Mac or Linux, in this folder:
 
 ```bash
-pip install -r requirements.txt
-cp .env.example .env        # then add your keys to .env
-uvicorn app.main:app --reload
+bash start.sh
 ```
 
-Open http://localhost:8000. Without keys the seven saved examples still work from start to finish.
+The first time, it asks for your two free keys: [Gemini](https://aistudio.google.com/apikey), which reads and writes, and [Tavily](https://app.tavily.com), which searches the web. It tries each one and saves them on your computer only. `bash start.sh keys` changes them. Skip them and the seven saved examples still work from start to finish.
+
+On Windows, or by hand: Python 3.12 or newer, `pip install -r requirements.txt`, copy `.env.example` to `.env` and add the keys, then `uvicorn app.main:app`.
+
+Open http://localhost:8000.
 
 ## Put it online with Vercel (free)
 

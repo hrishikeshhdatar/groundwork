@@ -47,7 +47,7 @@ async def test_gemini(wire, monkeypatch):
 @pytest.mark.parametrize("code,part", [(403, "key was refused"), (404, "isn't available"), (429, "allowance")])
 async def test_gemini_trouble_in_plain_words(wire, monkeypatch, code, part):
     monkeypatch.setattr(config, "GEMINI_KEY", "k1")
-    wire[1].extend(httpx.Response(code, text="x") for _ in range(8))
+    wire[1].extend(httpx.Response(code, text="x") for _ in range(12))
     with pytest.raises(llm.AIProblem, match=part):
         await llm.ask(Shape, "s", "p")
 

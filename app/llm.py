@@ -48,7 +48,7 @@ def _choices(write: bool) -> list[tuple]:
     out = []
     if config.GEMINI_KEY:
         first, second = (config.GEMINI_WRITER, config.GEMINI_MODEL) if write else (config.GEMINI_MODEL, config.GEMINI_WRITER)
-        out += [(_gemini, first)] + ([(_gemini, second)] if second != first else [])
+        out += [(_gemini, m) for m in dict.fromkeys([first, second, *config.GEMINI_SPARE])]
     if config.OPENAI_KEY and config.OPENAI_MODEL:
         out.append((_openai, config.OPENAI_MODEL))
     return out
