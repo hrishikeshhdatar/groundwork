@@ -16,7 +16,7 @@ import httpx
 FILE = Path.home() / ".groundwork.env"
 GOOGLE = "https://generativelanguage.googleapis.com/v1beta/models"
 READERS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"]
-WRITERS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+WRITERS = ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
 
 
 OPENROUTER = "https://openrouter.ai/api/v1"

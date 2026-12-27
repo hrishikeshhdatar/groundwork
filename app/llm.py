@@ -15,7 +15,7 @@ class AIProblem(Exception):
     """Something the rep should read, in plain words."""
 
 
-PATIENCE = 22  # Seconds for one answer. Then another model gets its turn.
+PATIENCE = 18  # Seconds for one answer. Then another model gets its turn.
 REST = 180  # Seconds a full or slow model is left alone.
 _no_level: set[str] = set()
 _resting: dict[str, float] = {}

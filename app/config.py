@@ -25,8 +25,8 @@ def env(name: str, default: str = "") -> str:
 
 GEMINI_KEY = env("GEMINI_API_KEY")
 GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.5-flash-lite")     # reads and labels
-GEMINI_WRITER = env("GEMINI_WRITER_MODEL", "gemini-3.8-flash")  # writes and reads cold
-GEMINI_SPARE = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"]  # If those two are full or gone.
+GEMINI_WRITER = env("GEMINI_WRITER_MODEL", "gemini-3.5-flash")  # writes. 3.8 is newer, but the free tier answers "unavailable" too often
+GEMINI_SPARE = ["gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.8-flash"]  # If those two are full or gone.
 # Any service that speaks the OpenAI chat format, such as Groq, can be used instead.
 OPENAI_KEY, OPENAI_BASE, OPENAI_MODEL = env("OPENAI_API_KEY"), env("OPENAI_BASE_URL", "https://api.groq.com/openai/v1"), env("OPENAI_MODEL")
 if env("OPENROUTER_API_KEY"):  # One setting is enough for OpenRouter.
