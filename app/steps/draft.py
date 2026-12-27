@@ -40,6 +40,7 @@ Rules
 - If the hook is their own words, sentence 1 must credit them with "you". For a job ad, write "Your ad for …". For company news, name what the company did.
 - Turn their "we", "us" and "our" into "you" and "your". In this message, "we" is always us, the sender.
 - A guess may name one ordinary task. Don't invent days, hours, amounts or departments.
+- A question must not take for granted anything the quote doesn't say. "Did the pushback start right away?" is wrong if nobody mentioned pushback.
 - Every question ends with a question mark. No "How do you currently".
 - Write "you said" only if the hook says "their own words". For a talk or podcast you may write that they spoke about it.
 - Don't praise them. Don't say you saw, read, noticed or came across anything.
@@ -51,7 +52,7 @@ COLD = """You are the person this message is addressed to. You don't know the se
 Be honest and fair. Could it go to anyone in a similar job?
 Then choose what it feels like. homework: it starts from one specific thing about me and asks something only I could answer. One plain sentence about their product doesn't change that. pitch: it's mainly about their product or its benefits. template: the first sentence is general, or I'd get the same with another name. flattery: it praises me. creepy: it uses something private.
 Then compare each sentence that has a source with that source.
-A sentence goes too far if it's stronger, wider or more certain than its source. A guess is fine if it's phrased as one."""
+A sentence goes too far if it's stronger, wider or more certain than its source. A guess is fine if it's phrased as one. A question goes too far if it takes for granted something that no source or guess in the message says."""
 
 
 _ASKS = re.compile(r"^(?:how|what|which|who|where|when|why|do|does|did|is|are|was|were|can|could|would|have|has)\b[^.?!]*\.$", re.I)

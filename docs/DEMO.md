@@ -14,7 +14,7 @@
 **0:00, the problem.** Say it from your own BD work: what research took, and what happened when you skipped it. Use a real moment, without your old company's data.
 "The two worst mistakes are writing to the wrong person, and writing for the wrong reason. Groundwork is built to avoid both."
 
-**0:25, happy path: Someone who said something useful.** While it runs, name the steps. Then hover over the yellow sentence. "This sentence rests on these exact words. Code checked them, not the AI." Show one hook that lost and why.
+**0:25, happy path: Someone who said something useful.** While it runs, name the steps. Then hover over the yellow sentence. "This sentence rests on these exact words. Code checked them, not the AI." If a hook lost, show why. Some days there's only one, and then edge case 2 shows it better.
 
 **1:35, edge case 1: Someone who has left.** "The list says she's their marketing chief. Her name is still in the page's code, so a simple search says yes. A visitor can't see it, and a newer source says she left." Click "Write to Kady Srinivasan instead".
 
