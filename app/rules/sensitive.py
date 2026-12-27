@@ -36,7 +36,7 @@ _WORK = re.compile(
 PRIVATE = {"death", "health", "family"}
 
 AVOID: dict[str, list[str]] = {
-    "job_cuts": ["headcount", "layoff", "laid off", "job cut", "redundan", "restructur", "fewer people", "smaller team", "lean", "do more with less", "saving", "cut cost", "reduce cost", "efficien", "streamlin"],
+    "job_cuts": ["headcount", "take their job", "take my job", "take your job", "lose their job", "losing their job", "job security", "replace people", "replace worker", "replace employee", "layoff", "laid off", "job cut", "redundan", "restructur", "fewer people", "smaller team", "lean", "do more with less", "saving", "cut cost", "reduce cost", "efficien", "streamlin"],
     "death": ["sorry for your loss", "condolence", "difficult time"],
     "health": ["health", "recover", "difficult time", "leave of absence"],
     "family": ["family", "difficult time"],
@@ -56,6 +56,23 @@ def sensitive(text: str) -> str | None:
         if re.search(rx, text, re.I):
             return kind
     return None
+
+
+# A hook that's fine by itself, but not in the weeks after this kind of news.
+CLASH = {
+    "job_cuts": r"\b(?:(?:tak|los|replac|automat|eliminat)\w* (?:\S+ ){0,4}(?:jobs?|roles?|workers?|people|employees|staff|humans?|headcount)|job (?:loss\w*|security|replacement|fears?)|fear\w* (?:\S+ ){0,5}jobs?|jobs? (?:at risk|to ai|replac\w+)|do(?:ing)? more with (?:less|fewer)|smaller teams?|fewer people|headcount)\b",
+    "breach": r"\b(?:secur\w+|privacy|customer data|trust)\b",
+    "legal": r"\b(?:complian\w+|regulat\w+|court|legal)\b",
+    "scandal": r"\b(?:trust|reputation|culture|values)\b",
+    "money": r"\b(?:sav\w+ (?:cost|money)|cut\w* costs?|budget\w*|profitab\w+)\b",
+    "strike": r"\b(?:pay|morale|union\w*|working conditions)\b",
+    "accident": r"\b(?:safety|safe)\b",
+}
+
+
+def clash(kinds: list[str], words: str) -> str | None:
+    """Does this hook touch the very thing that just went wrong?"""
+    return next((k for k in kinds if k in CLASH and re.search(CLASH[k], words or "", re.I)), None)
 
 
 def label(kind: str) -> str:

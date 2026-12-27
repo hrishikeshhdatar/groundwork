@@ -80,7 +80,7 @@ def merge(docs: list[dict]) -> list[dict]:
     """One document per address and per press release, the dated and longer copy first."""
     out = []
     for d in sorted(docs, key=lambda d: (d["date"] is None, -len(d["text"]))):
-        if len(d["text"]) < 40 or any(d["url"] and d["url"].rstrip("/") == o["url"].rstrip("/") for o in out):
+        if len(d["text"] + d["title"]) < 40 or any(d["url"] and d["url"].rstrip("/") == o["url"].rstrip("/") for o in out):
             continue
         if d["kind"] == "article" and any(o["kind"] == "article" and text.near_copy(d["text"][:4000], o["text"][:4000]) for o in out):
             continue
@@ -292,8 +292,21 @@ def bad_news(hooks: list[dict], docs: dict[str, dict], person: dict, today: date
                 found.setdefault(kind, dates.in_words(d["date"], today))
     if not found:
         return None
-    return {"news": [{"what": "Private news about a person" if k in sensitive.PRIVATE else sensitive.label(k)[0].upper() + sensitive.label(k)[1:], "when": w} for k, w in found.items()],
+    return {"kinds": list(found), "news": [{"what": "Private news about a person" if k in sensitive.PRIVATE else sensitive.label(k)[0].upper() + sensitive.label(k)[1:], "when": w} for k, w in found.items()],
             "avoid": sorted({w for k in found for w in sensitive.AVOID[k]})}
+
+
+def too_close(hooks: list[dict], care: dict | None) -> list[dict]:
+    """After job cuts, a line about people fearing for their jobs isn't a hook any more, however good it was."""
+    for h in hooks:
+        k = None if h["failed"] or not care or h["pasted"] else sensitive.clash(care["kinds"], f"{h['headline']}. {h['quote']}")
+        if k:
+            why = f"Too close to recent news: {sensitive.label(k)}"
+            h["failed"] = {"gate": "decent", "why": why}
+            for g in h["gates"]:
+                if g["key"] == "decent":
+                    g.update(ok=False, label=why)
+    return sorted(hooks, key=lambda h: (h["failed"] is not None, -h["points"]["total"], h["level"]))
 
 
 async def read(brain, person: dict, docs: dict[str, dict], seller: dict, today: date) -> list[dict]:

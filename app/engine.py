@@ -173,8 +173,8 @@ async def _person(desk, run, say, brain):
         looked = docs
         found = await who.find(brain, p, docs, today)
         others = [o for o in found if not names.same_company(o["company"], p["company"])]
-        if others and p["company"] and found[0]["now"] and found[0]["sources"] >= 3 and names.same_company(found[0]["company"], p["company"]) and all(o["sources"] < 2 for o in others):
-            others = []  # A company was given and several sources agree. One stray page with the same name isn't worth a question.
+        if others and p["company"] and found[0]["now"] and found[0]["sources"] >= 3 and names.same_company(found[0]["company"], p["company"]) and all(o["sources"] < 2 or not o["now"] for o in others):
+            others = []  # A company was given and several sources agree. An earlier job or one stray page isn't worth a question.
         say(f"{len(docs)} {'page names' if len(docs) == 1 else 'pages name'} somebody called {p['name']}, and they look like {len(found)} {'person' if len(found) == 1 else 'different people'}")
         if others or not found or not p["company"]:
             q = who.question(p, found)
@@ -311,6 +311,7 @@ async def _proof(desk, run, say, brain):
     ok = sum(all(g["ok"] for g in h["gates"] if g["key"] in proof_gates) for h in hooks)
     run["hooks"] = hooks
     run["care"] = research.bad_news(hooks, run["docs"], run["person"], date.today())
+    run["hooks"] = research.too_close(hooks, run["care"])
     # The page texts have done their job. Only what's needed to show and re-check a quote is kept.
     for k, d in run["docs"].items():
         d["text"] = "\n…\n".join([around(h["quote"], d["text"], 700) for h in hooks if h["doc"] == k and h["quote"]][:4]) or d["text"][:400]

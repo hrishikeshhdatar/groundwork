@@ -279,3 +279,22 @@ def test_a_departure_found_during_research_stops_the_message(web, world):
 def test_staying_words_are_not_an_exit():
     for s in ["Jo Park said Acme will not seek an extension of the lease.", "Jo Park of Acme is not stepping back from the market.", "Jo Park, Acme's CEO, says shoppers leave when queues grow."]:
         assert not identity.says_left(s, "Jo Park", "Acme"), s
+
+
+def test_a_hook_about_losing_jobs_is_out_after_job_cuts(web, world):
+    q = "employees think, why would I contribute to building an agent if it's going to take my job?"
+    page = NEWS["text"] + f" “Without that, {q}” Park says."
+    set_up(world, ResearchRead=[{"findings": [{**FOUND, "quote": q, "headline": "Fears about AI replacing jobs", "problem_id": "employee_voice", "problem_words": "employees think", "functions": ["marketing"]}, FOUND]}])
+    world["found"]["Jo Park"] = [{**NEWS, "text": page}]
+    world["found"]["Acme news"] = [{"url": "https://paper.com/cuts", "title": "Acme cuts 200 jobs", "text": "Acme cut 200 jobs across its offices.", "publisher": "The Paper", "day": ago(10)}]
+    r = start(web)
+    h = {h["quote"]: h for h in r["hooks"]}
+    assert r["care"] and "job cuts" in h[q]["failed"]["why"] and r["pick"] != h[q]["id"]
+
+
+def test_the_same_company_under_two_names_is_one_person(web, world):
+    page = "Jo Park, Chief Marketing Officer at Acme, spoke. Jo Park joins Acme from Beta Stores, where she was a buyer."
+    people(world, [A, {"doc": "W2", "company": "Acme Foods", "role": "CMO", "now": False, "quote": "Acme Foods promotes longtime CMO Jo Park"}, {"doc": "W3", "company": "Beta Stores", "role": "buyer", "now": False, "quote": "Jo Park joins Acme from Beta Stores"}],
+           [{**ACME, "text": page}, {**ACME, "url": "https://b.com/2", "text": "Acme Foods promotes longtime CMO Jo Park"}, {**ACME, "url": "https://c.com/3", "text": "Jo Park joins Acme from Beta Stores"}])
+    o = [x for x in go(web)["question"]["options"] if x["id"].startswith("who")]
+    assert len(o) == 1 and o[0]["company"] == "Acme"

@@ -6,7 +6,7 @@ from ..shapes import ColdRead, DraftWritten
 SHAPES = {
     "email": """A first email, 60 to 90 words, four sentences.
 1. What they said or did, credited to them and shortened. Their own words start with "You said" or "In your interview you". Never repeat their sentence as if it were ours.
-2. A guess, starting with something like "My guess is", about one small, concrete thing this leaves hard on an ordinary Tuesday. No "mountains of", "at scale" or "challenges".
+2. A guess, starting with something like "My guess is", about one small, concrete thing this leaves hard in their daily work. No "mountains of", "at scale" or "challenges".
 3. One plain sentence on what we do, tied to that small thing. Stay within the S source, and claim no results.
 4. One question about sentence 1 that they can answer in a few words without thinking about us.
 Subject: 2 to 6 words a colleague would type about their topic.

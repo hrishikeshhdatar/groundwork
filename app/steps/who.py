@@ -43,6 +43,13 @@ async def look(p: dict, say) -> list[dict]:
     return out[:14]
 
 
+def _linked(a: dict, b: dict) -> bool:
+    """“Kotak” and “Kotak Mahindra Bank”, or a sentence such as “she joins Acme from Beta”: one person."""
+    x, y = names.company_key(a["company"]), names.company_key(b["company"])
+    short, long = sorted((x, y), key=len)
+    return bool(short) and (long.startswith(short + " ") or names.names_company(a["quote"], b["company"]) or names.names_company(b["quote"], a["company"]))
+
+
 def options(answer: PeopleFound, docs: dict[str, dict], p: dict, today: date) -> list[dict]:
     """One choice per person, checked by code. What the rep typed comes first, then today's jobs, then the newest."""
     groups: list[dict] = []
@@ -66,7 +73,7 @@ def options(answer: PeopleFound, docs: dict[str, dict], p: dict, today: date) ->
     count = {k: sum(k in g["docs"] for g in groups) for k in docs}
     people: list[list[dict]] = []
     for g in groups:
-        joined = [p for p in people if any(k in o["docs"] and count[k] <= 5 for o in p for k in g["docs"])]
+        joined = [p for p in people if any(_linked(g, o) for o in p) or any(k in o["docs"] and count[k] <= 5 for o in p for k in g["docs"])]
         people = [p for p in people if p not in joined] + [[g, *(o for p in joined for o in p)]]
     chosen = []
     for p in people:
