@@ -355,8 +355,10 @@ def decide(prospect: dict, team: dict | None, people: list[dict], claims: list[d
                 "text": " ".join(lines), "private": private, "options": opts + ([] if private else [{"id": "vouch", "label": "They still work there", "detail": "You know better than the sources. The run is marked “confirmed by you”."}]) + [drop()]}
 
     if listed and gone and left_later:
-        return {**base, "verdict": "unclear", "title": f"{base['name']} may be leaving {company}",
-                "text": "The team page still lists them, but a newer source reports a departure.", "private": any(g["private_reason"] for g in gone),
+        c = max(leaving or gone, key=lambda c: c["date"] or "")
+        when = f" in {dates.parse(c['date']).strftime('%B %Y')}" if c["date"] else ""
+        return {**base, "verdict": "unclear", "title": f"{base['name']} {'is leaving' if leaving else 'may be leaving'} {company}",
+                "text": f"The company still lists them, but their departure was announced{when}. A sales message now reaches somebody who is on the way out." if leaving else "The team page still lists them, but a newer source reports a departure.", "private": any(g["private_reason"] for g in gone),
                 "options": [{"id": "vouch", "label": "They're still the right person", "detail": "You take responsibility. The run is marked “confirmed by you”."}, drop()]}
 
     if listed and solid:
