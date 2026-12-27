@@ -2,6 +2,7 @@
 import asyncio
 import json
 import re
+import time
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -14,14 +15,25 @@ class AIProblem(Exception):
     """Something the rep should read, in plain words."""
 
 
+PATIENCE = 22  # Seconds for one answer. Then another model gets its turn.
+REST = 180  # Seconds a full or slow model is left alone.
+_no_level: set[str] = set()
+_resting: dict[str, float] = {}
+
+
 async def _gemini(system: str, prompt: str, model: str) -> str:
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
     }
+    if model.startswith("gemini-3") and model not in _no_level:  # These think for a long time unless told not to.
+        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
     r = await client().post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", json=body,
                             headers={"x-goog-api-key": config.GEMINI_KEY}, timeout=50)
+    if r.status_code == 400 and "hinking" in r.text and model not in _no_level:
+        _no_level.add(model)
+        return await _gemini(system, prompt, model)
     if r.status_code >= 400:
         raise httpx.HTTPStatusError(r.text[:300], request=r.request, response=r)
     parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
@@ -51,7 +63,8 @@ def _choices(write: bool) -> list[tuple]:
         out += [(_gemini, m) for m in dict.fromkeys([first, second, *config.GEMINI_SPARE])]
     if config.OPENAI_KEY and config.OPENAI_MODEL:
         out += [(_openai, m.strip()) for m in config.OPENAI_MODEL.split(",") if m.strip()]
-    return out
+    awake = [c for c in out if _resting.get(c[1], 0) < time.time()]
+    return awake + [c for c in out if c not in awake]  # Resting ones only if nobody else can.
 
 
 def _json(text: str) -> str:
@@ -69,9 +82,9 @@ async def ask(shape: type[BaseModel], system: str, prompt: str, *, write: bool =
     for _ in range(len(choices) + 3):
         await asyncio.sleep(wait)
         call, model = choices[at]
-        wait = 2
+        wait, begun, how = 2, time.time(), "ok"
         try:
-            async with asyncio.timeout(50):
+            async with asyncio.timeout(PATIENCE if at + 1 < len(choices) else 50):
                 text = await call(system, prompt + problem, model)
             return shape.model_validate_json(_json(text))
         except ValidationError as e:
@@ -81,6 +94,9 @@ async def ask(shape: type[BaseModel], system: str, prompt: str, *, write: bool =
             wait = 0
         except httpx.HTTPStatusError as e:
             code = e.response.status_code
+            how = str(code)
+            if code in (404, 429, 500, 503):
+                _resting[model] = time.time() + (3600 if code == 404 else REST)
             if code == 403 and at + 1 < len(choices):  # Closed to one model isn't always closed to all.
                 trouble = "The AI key was refused. Check it in the app's settings."
                 at, wait = at + 1, 0
@@ -103,5 +119,8 @@ async def ask(shape: type[BaseModel], system: str, prompt: str, *, write: bool =
                     at, wait = 0, min(max(_hint(e), 4), 25)
         except (httpx.HTTPError, TimeoutError, ValueError, KeyError, IndexError, TypeError):
             trouble = "The AI service didn't answer. Try again in a minute."
+            how, _resting[model] = "no answer", time.time() + REST
             at = (at + 1) % len(choices)
+        finally:
+            print(f"ai {shape.__name__} {model} {how} {time.time() - begun:.1f}s", flush=True)  # Never the prompt or the key.
     raise AIProblem(trouble)

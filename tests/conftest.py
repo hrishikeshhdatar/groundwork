@@ -61,6 +61,7 @@ def world(monkeypatch):
     async def nap(_):
         return None
 
+    llm._resting.clear()
     monkeypatch.setattr(net, "page", page)
     monkeypatch.setattr(net, "data", data)
     monkeypatch.setattr(apis, "search", search)
@@ -79,3 +80,10 @@ def settle(web, rid, most=400):
             return r
         time.sleep(0.03)
     raise AssertionError(f"Still {r['status']} at {r['next']}")
+
+
+@pytest.fixture(autouse=True)
+def rested():
+    llm._resting.clear()
+    yield
+    llm._resting.clear()

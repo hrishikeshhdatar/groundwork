@@ -73,3 +73,25 @@ async def test_tavily(wire, monkeypatch):
     wire[1].append(httpx.Response(432, text="limit"))
     with pytest.raises(RuntimeError, match="used up"):
         await apis.search("again")
+
+
+async def test_a_slow_model_is_skipped_next_time(monkeypatch):
+    import asyncio
+
+    from app.shapes import ColdRead
+    llm._resting.clear()
+    asked = []
+
+    async def answer(system, prompt, model):
+        asked.append(model)
+        if model == config.GEMINI_WRITER:
+            await asyncio.sleep(5)
+        return '{"could_go_to_anyone": false, "reads_as": "homework"}'
+    monkeypatch.setattr(llm, "_gemini", answer)
+    monkeypatch.setattr(llm, "PATIENCE", 0.05)
+    monkeypatch.setattr(config, "GEMINI_KEY", "k")
+    monkeypatch.setattr(config, "HAS_AI", True)
+    for _ in range(2):
+        await llm.ask(ColdRead, "s", "p", write=True)
+    assert asked.count(config.GEMINI_WRITER) == 1 and len(asked) == 3
+    llm._resting.clear()

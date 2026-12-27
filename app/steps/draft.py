@@ -83,7 +83,7 @@ async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict,
     src = sources(hook, seller)
     body = f"You are {person['name']}, {person['role']} at {person['company']}.\nIt arrives as a {drafts.CHANNELS[channel]['label'].lower()}.\n\n{show(d)}\n\nSources\n" + "\n".join(
         f"- \"{s['text']}\" rests on: \"{src[s['source']]}\"" for s in d["sentences"] if s.get("source") in src)
-    r = await brain.ask(f"cold:{channel}", ColdRead, COLD, body, write=True)
+    r = await brain.ask(f"cold:{channel}", ColdRead, COLD, body)  # The quick model. A different reader than the writer is an advantage here.
     tone = {"homework": None, "pitch": "It reads like a pitch.", "template": "It reads like a template.", "flattery": "It reads like flattery.", "creepy": "It feels creepy."}[r.reads_as]
     out = [{"key": "cold_anyone", "label": "Reader: written for me", "ok": not r.could_go_to_anyone, "problem": "Someone else in this job could get the same message." if r.could_go_to_anyone else None, "hard": False},
            {"key": "cold_tone", "label": "Reader: feels like homework, not a pitch", "ok": not tone, "problem": tone, "hard": False},
