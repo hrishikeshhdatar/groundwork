@@ -114,6 +114,43 @@ STEERING = re.compile(
 )
 
 
+_SAYS = r"(?:says|said|adds|added|explains|explained|notes|noted|tells|told|argues|argued|recalls|recalled|admits|admitted|writes|wrote|according to)"
+_WHO = r"((?:[A-Z][\w'’.-]+ ){0,3}[A-Z][\w'’.-]+)"
+
+
+def speaker(quote: str, page: str) -> str | None:
+    """The name the page puts right next to a quote: “…,” says Raj Patel. None if it names nobody there."""
+    flat = re.sub(r"\s+", " ", (page or "").translate(_SWAP))
+    q = re.sub(r"\s+", " ", (quote or "").translate(_SWAP)).strip(" \"'")
+    at = flat.lower().find(q.lower())
+    if at < 0:
+        return None
+    after, before = flat[at + len(q):at + len(q) + 90], flat[max(0, at - 110):at]
+    skip = {"He", "She", "They", "The", "It", "In", "But", "And", "A", "This", "That", "We", "I"}
+    for m in (re.match(rf"[,.!?]?[\"']?,? {_SAYS} {_WHO}", after), re.match(rf"[,.!?]?[\"'],? {_WHO}(?:, [^.\"]{{2,60}},)? {_SAYS}\b", after),
+              re.search(rf"{_WHO}(?:, [^.\"]{{2,60}},)? {_SAYS}(?: \w+){{0,3}}[:,] ?[\"']?$", before), re.search(rf"(?:^|[.\"'?!] ){_WHO}: ?[\"']?$", before)):
+        if m and m[1].split()[0] not in skip:
+            return m[1]
+    return None
+
+
+def tighten(quote: str, wanted: list[str], most: int = 32) -> str:
+    """A long quote is cut to its best sentence. Always a piece of the original, so it's still word for word."""
+    q = quote.strip().strip("\"“”").strip()
+    if len(q.split()) <= most:
+        return q
+    best, top = None, -1
+    for s in [p for part in sentences(q) for p in re.split(r"[\"“”]", part)]:
+        s = s.strip(" ,;")
+        n = len(s.split())
+        if not 7 <= n <= most:
+            continue
+        score = 2 * sum(norm(w) in norm(s) for w in wanted if w) + 2 * bool(re.search(r"\b(?:I|we|our|my|We|Our|My)\b", s)) - bool(re.match(_SAYS, s))
+        if score > top:
+            best, top = s, score
+    return best or q
+
+
 def without_steering(text: str) -> tuple[str, list[str]]:
     """Takes out lines that try to give the AI orders. A web page is a source, never a boss."""
     found = [m.group(0).strip()[:200] for m in STEERING.finditer((text or "").translate(_SWAP))]

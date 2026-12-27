@@ -35,7 +35,7 @@ class Brain:
 
     async def ask(self, task, shape, system, prompt, *, write=False):
         self.run["calls"] = self.run.get("calls", 0) + 1
-        if config.HAS_AI:
+        if config.HAS_AI and not self.run.get("prepared"):
             try:
                 self.run["ai"] = "live"
                 return await ask(shape, system, prompt, write=write)
@@ -172,7 +172,9 @@ async def _person(desk, run, say, brain):
         docs = cases.people(case) if case else await who.look(p, say)
         found = await who.find(brain, p, docs, today)
         others = [o for o in found if not names.same_company(o["company"], p["company"])]
-        say(f"{len(docs)} {'page names' if len(docs) == 1 else 'pages name'} somebody called {p['name']}, at {len(found)} {'company' if len(found) == 1 else 'companies'}")
+        if others and p["company"] and found[0]["now"] and found[0]["sources"] >= 3 and names.same_company(found[0]["company"], p["company"]) and all(o["sources"] < 2 for o in others):
+            others = []  # A company was given and several sources agree. One stray page with the same name isn't worth a question.
+        say(f"{len(docs)} {'page names' if len(docs) == 1 else 'pages name'} somebody called {p['name']}, , and they look like {len(found)} {'person' if len(found) == 1 else 'different people'}")
         if others or not found or not p["company"]:
             q = who.question(p, found)
             run.update(status="question", headline=q["title"], question=q)
@@ -313,7 +315,7 @@ async def _hook(desk, run, say, brain):
         run["steps"]["research"].update(state="failed", result=run["search_trouble"][0])
         raise AIProblem(f"{run['search_trouble'][0]} So nobody can say whether there's a reason to write. Try again later.")
     if not best:
-        only_bad = run["hooks"] and all(h["sensitive"] for h in run["hooks"])
+        only_bad = bool(run["care"]) and run["hooks"] and all(h["sensitive"] for h in run["hooks"])
         first = run["person"]["name"].split()[0]
         title = f"Not a good time to write to {first}" if only_bad else f"No good reason to write to {first} yet"
         why = "The only recent news is bad news. A message now would look like you're using it." if only_bad else (
@@ -374,10 +376,17 @@ def seller_of(desk: str) -> dict:
     return db.seller(desk) or seller.default()
 
 
+def approved(run: dict) -> list[str]:
+    """The messages of this run that were approved. Each one is approved on its own."""
+    return [k for k, d in run["drafts"].items() if d.get("approved_at")] or ([run["channel"]] if run["status"] == "approved" and run["drafts"] else [])
+
+
 def hook_for(run: dict, channel: str) -> dict | None:
     good = [h for h in run["hooks"] if not h["failed"]]
     if channel == "followup":
-        return next((h for h in good if h["id"] != run["pick"]), None)
+        first = next((h for h in good if h["id"] == run["pick"]), None)
+        fresh = lambda h: h["id"] != run["pick"] and not (first and h["doc"] == first["doc"] and drafts._run(h["quote"], first["quote"]) >= 5)  # The same fact twice isn't new.
+        return next((h for h in good if fresh(h)), None)
     return next((h for h in good if h["id"] == run["pick"]), None)
 
 

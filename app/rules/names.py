@@ -110,6 +110,10 @@ _ORDINARY = {"target", "apple", "gap", "block", "notion", "square", "stripe", "b
              "practice", "pilot", "bench", "guru", "help scout", "front", "ada", "forethought", "pendo", "heap", "amplitude", "mode", "looker", "census", "hex", "vanta", "drata", "sprout"}
 
 
+def ordinary(company: str) -> bool:
+    return company_key(fold(company)) in _ORDINARY
+
+
 def names_company(text: str, company: str, also: str = "") -> bool:
     """`also` is the company's website, because many are known by it: tcs.com for Tata Consultancy Services."""
     flat = squash(fold(text)).replace("'s ", " ")

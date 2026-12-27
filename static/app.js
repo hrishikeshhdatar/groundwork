@@ -256,7 +256,7 @@ async function dashboard() {
   title("Dashboard"); current = "dashboard";
   const [s, runs] = await Promise.all([api("/api/stats"), api("/api/runs")]);
   if (current !== "dashboard") return;
-  if (!runs.length) { main.innerHTML = `<h1>No runs yet</h1><p class="lede">Runs, results and what they cost in time show up here.</p><p class="gap"><a class="btn main" href="/" data-go>Start with a prospect</a></p>`; return; }
+  if (!runs.length) { main.innerHTML = `<h1>No runs yet</h1><p class="lede">Runs, results and what they cost in time show up here.</p><div class="row gap"><button class="btn main" id="fill">Fill it with the examples</button><a class="btn" href="/" data-go>Start with a prospect</a></div><p class="small quiet gap">Runs belong to the browser that starts them, so a new visitor starts with an empty dashboard.</p>`; $("#fill").onclick = attempt(async () => { await api("/api/runs/examples", "POST"); dashboard(); }); return; }
   const id = s.identity, saved = s.seconds ? Math.max(0, Math.round(s.timed * (boot.byHand - s.seconds / 60))) : 0;
   const groups = { all: "All", todo: "Needs you", approved: "Approved", none: "No message", failed: "Failed" };
   const inGroup = (r) => filter === "all" || (filter === "todo" && ["ready", "question"].includes(r.status)) || (filter === "approved" && r.status === "approved") || (filter === "none" && ["held", "stopped", "rejected"].includes(r.status)) || (filter === "failed" && r.status === "failed");

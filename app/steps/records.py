@@ -34,11 +34,11 @@ def recent(run: dict, runs: list[dict], days: int) -> dict | None:
     p = run["prospect"]
     for r in runs:
         q, age = r["prospect"], (time.time() - r.get("approved_at", r["created"])) / 86400
-        if r["id"] == run["id"] or r["mode"] != "live" or r["status"] not in ("approved", "ready") or age > days:
+        if r["id"] == run["id"] or r["mode"] != "live" or (r["status"] not in ("approved", "ready") and not any(d.get("approved_at") for d in r["drafts"].values())) or age > days:
             continue
         if q.get("name") and names.same_name(q["name"], p["name"]) and names.same_company(q["company"], p["company"]):
             when = "today" if age < 1 else ("yesterday" if age < 2 else f"{int(age)} days ago")
-            if r["status"] == "approved":
+            if r["status"] == "approved" or any(d.get("approved_at") for d in r["drafts"].values()):
                 return {"kind": "already_written", "title": f"A message to {p['name']} was approved {when}", "text": "A second first message would show that nobody is keeping track. For a reminder, open that run and choose Follow-up.", "can_go_on": True}
             return {"kind": "already_written", "title": f"A draft for {p['name']} is already waiting for you", "text": f"It was made {when}. Open it from the dashboard instead of starting again.", "can_go_on": True}
     return None

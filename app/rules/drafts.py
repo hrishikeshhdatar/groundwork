@@ -15,7 +15,7 @@ CHANNELS = {
 WORN_OUT = ["i hope this finds you well", "hope this email finds you", "touch base", "circle back", "reaching out", "reach out",
             "came across", "quick question", "game changer", "synergy", "synergies", "revolutionize", "revolutionise", "cutting-edge",
             "best-in-class", "leverage", "unlock", "supercharge", "seamless", "in today's fast-paced", "i was impressed",
-            "congrats on", "just checking in", "just following up", "bumping this", "pick your brain", "hop on a call"]
+            "congrats on", "mountains of", "at scale", "pain point", "streamline", "in today's", "operationalize", "operationalise", "just checking in", "just following up", "bumping this", "pick your brain", "hop on a call"]
 
 _NUMBERS = {w: str(i) for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve".split())}
@@ -54,6 +54,16 @@ def _names(sentence: str) -> list[str]:
             if i and re.match(r"[A-Z][\w&.\-]+$", w) and w not in _FREE:
                 out.append(w)
     return out
+
+
+def _run(a: str, b: str) -> int:
+    """The longest row of words two texts share."""
+    x, y, best = words(a), words(b), 0
+    for i in range(len(x)):
+        n = best + 1
+        while i + n <= len(x) and f" {' '.join(x[i:i + n])} " in f" {' '.join(y)} ":
+            best, n = n, n + 1
+    return best
 
 
 def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[dict]:
@@ -99,6 +109,10 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
             problem = f"“{said.group(0)}” isn't proven. These aren't confirmed as their own words."
             break
     add("said", "Only quotes them on what they really said", problem)
+
+    # 3b. Their words are credited to them
+    lifted = next((s["text"] for s in sentences if s.get("source") == ctx["hook"] and not re.search(r"\byou(?:r|'re|'ve)?\b", norm(s["text"])) and _run(s["text"], ctx["evidence"].get(ctx["hook"], "")) >= 6), None)
+    add("credit", "Credits their words to them", f"“{lifted}” repeats the source as if you had thought of it. Say whose words or news it is." if lifted and ctx["hook"] in ctx["own_words"] and not ctx.get("vouched") else None)
 
     # 4. Starts with them
     first = norm(sentences[0]["text"]) if sentences else ""

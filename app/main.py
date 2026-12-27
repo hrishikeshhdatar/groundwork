@@ -109,6 +109,13 @@ class Contact(Clean):
 
 def clean_prospect(p: Prospect) -> dict:
     d = {k: re.sub(r"[ \t]+", " ", v).strip() for k, v in p.model_dump().items()}
+    if not d["website"] and re.fullmatch(r"(?:https?://)?[\w-]+(?:\.[\w-]+)*\.[a-zA-Z]{2,}/?", d["company"]) and " " not in d["company"]:
+        d["website"], d["company"] = d["company"], ""  # A web address typed as the company.
+    last, comma, first = d["name"].partition(",")
+    if comma and first.strip() and len(names.name_parts(first)) and len(last.split()) <= 2 and not re.fullmatch(r"\s*(?:jr|sr|ph\.?d|md|mba|cpa|ii|iii|iv)\.?\s*", first, re.I):
+        d["name"] = f"{first.strip()} {last.strip()}"  # "Jackman, Johanna"
+    if d["name"] and d["name"] in (d["name"].lower(), d["name"].upper()) and re.search(r"[a-zA-Z]", d["name"]):
+        d["name"] = " ".join("-".join(b[:1].upper() + b[1:].lower() for b in w.split("-")) for w in d["name"].split())
     d["website"] = re.sub(r"^https?://", "", d["website"], flags=re.I).split("?")[0].split("#")[0].strip("/ ")
     d["website"] = d["website"].split("@")[-1]  # An email address says which company, too.
     if d["website"] and not re.fullmatch(r"[\w.-]+\.[a-zA-Z]{2,}(?:/\S*)?", d["website"]):
@@ -118,7 +125,7 @@ def clean_prospect(p: Prospect) -> dict:
     if not d["website"] and not (config.HAS_SEARCH and config.HAS_AI):
         raise HTTPException(422, f"Add the company's website. Finding it needs {'a search key' if config.HAS_AI else 'an AI key' if config.HAS_SEARCH else 'an AI key and a search key'}, and this server has none.")
     if names.site_of(d["website"]) in names.NOT_OWN_SITE and names.company_key(d["company"]).replace(" ", "") != names.site_of(d["website"]).split(".")[0]:
-        raise HTTPException(422, f"{names.site_of(d['website'])} isn't the company's own site. Add the site the company runs itself, such as freshworks.com.")
+        raise HTTPException(422, f"{names.site_of(d['website'])} isn't the company's own site. Add the site the company runs itself, such as freshworks.com, or leave it empty.")
     if d["website"] and not re.search(r"\w", d["company"]):
         d["company"] = names.site_of(d["website"]).split(".")[0].title()
     if d["name"] and (len(names.name_parts(d["name"])) < 2 or re.search(r"\d|https?:|@", d["name"])):
@@ -190,6 +197,18 @@ async def create(request: Request, body: NewRun):
     if not body.prospect:
         raise HTTPException(422, "Add a prospect first.")
     return {"id": new_run(did, clean_prospect(body.prospect), body.channel)["id"]}
+
+
+@app.post("/api/runs/examples")
+async def all_examples(request: Request):
+    """Fills an empty dashboard. Uses the prepared answers, so it's quick and costs no AI or search."""
+    if db.runs(request.state.desk, 1):
+        raise HTTPException(422, "This dashboard already has runs.")
+    for c in reversed(cases.listed()):
+        run = engine.blank(dict(cases.get(c["id"])["prospect"]), "auto", mode="saved", case=c["id"])
+        run["prepared"] = True
+        engine.start(request.state.desk, db.add_run(request.state.desk, run))
+    return {"started": len(cases.CASES)}
 
 
 @app.post("/api/runs/csv")
@@ -278,7 +297,8 @@ async def act(request: Request, rid: str, action: str, body: Act):
             p = run["prospect"]
             return {"prefill": {k: p[k] for k in ("name", "role", "company", "note")} | {"website": ""}, "say": "Add their company or its website."}
         if run["question"]["kind"] == "which":
-            to = {"name": opt["name"], "company": opt["company"], "website": "", "role": opt["role"] or run["prospect"]["role"]}
+            same = names.same_company(opt["company"], run["prospect"]["company"])
+            to = {"name": opt["name"], "company": opt["company"], "website": "", "role": (run["prospect"]["role"] if same else "") or opt["role"] or run["prospect"]["role"]}
             if run["mode"] == "saved":
                 other = next((c for c in cases.CASES.values() if names.same_name(c["prospect"]["name"], opt["name"]) and names.same_company(c["prospect"]["company"], opt["company"])), None)
                 if not other:
@@ -316,9 +336,12 @@ async def act(request: Request, rid: str, action: str, body: Act):
             raise HTTPException(422, "There is no hook to write about yet.")
         if body.channel == "followup" and not engine.hook_for(run, "followup"):
             raise HTTPException(422, "A follow-up has to bring something new, and only one hook passed.")
+        if body.text and run["drafts"].get(body.channel, {}).get("approved_at"):
+            raise HTTPException(422, "This message is approved. Choose “Change it” first.")
         run["channel"] = body.channel
         if body.channel in run["drafts"] and not body.text:
-            run.update(status="ready", headline=f"Ready for your review: {drafts.CHANNELS[body.channel]['label']}")
+            ok = bool(run["drafts"][body.channel].get("approved_at"))
+            run.update(status="approved" if ok else "ready", headline=f"{'Approved' if ok else 'Ready for your review'}: {drafts.CHANNELS[body.channel]['label']}")
             db.save_run(run)
             return {"id": rid}
         if body.text:
@@ -328,6 +351,8 @@ async def act(request: Request, rid: str, action: str, body: Act):
         h = next((h for h in run["hooks"] if h["id"] == body.option and not h["failed"]), None)
         if not h:
             raise HTTPException(422, "Only a hook that passed every check can be used.")
+        if engine.approved(run):
+            raise HTTPException(422, "A message in this run is approved. Choose “Change it” first.")
         run.update(pick=h["id"], drafts={})
         return go("draft", f"Chose another hook: {h['headline']}")
 
@@ -335,6 +360,8 @@ async def act(request: Request, rid: str, action: str, body: Act):
     if action in ("check", "edit", "approve"):
         if not d:
             raise HTTPException(422, "There is no message to work on.")
+        if run["status"] not in ("ready", "approved") or (action != "check" and d.get("approved_at") and action == "edit"):
+            raise HTTPException(422, "This message can't be changed now. Choose “Change it” first." if d.get("approved_at") else "This run isn't open for review.")
         hook = next(h for h in run["hooks"] if h["id"] == d["hook"])
         if action in ("check", "edit"):
             old = {x["text"]: x["source"] for x in d["sentences"]}
@@ -359,11 +386,15 @@ async def act(request: Request, rid: str, action: str, body: Act):
                 raise HTTPException(422, f"One check still fails: {stop[0]['problem']}")
             if run["care"] and body.value != "read":
                 raise HTTPException(422, "Confirm that you've read it with the bad news in mind.")
-            run.update(status="approved", headline=f"Approved: {drafts.CHANNELS[run['channel']]['label']}", approved_at=time.time())
+            d["approved_at"] = time.time()
+            run.update(status="approved", headline=f"Approved: {drafts.CHANNELS[run['channel']]['label']}", approved_at=d["approved_at"])
             engine.note(run, "You", f"Approved the {drafts.CHANNELS[run['channel']]['label']}")
         db.save_run(run)
         return view(run)
     if action == "reopen":
+        if not d:
+            raise HTTPException(422, "There is no message to work on.")
+        d.pop("approved_at", None)
         run.update(status="ready", headline="Back for review")
         engine.note(run, "You", "Opened it again")
     elif action == "reject":
@@ -391,7 +422,7 @@ def stats(request: Request):
     by = lambda *st: [r for r in runs if r["status"] in st]
     done = [r for r in runs if r["status"] not in ("queued", "working", "failed")]
     drafted = [r for r in runs if r["drafts"]]
-    approved = by("approved")
+    approved = [r for r in runs if engine.approved(r)]
     sure = [r for r in runs if (r.get("person") or {}).get("verdict") == "confirmed"]
     reasons: dict[str, int] = {}
     for r in runs:
@@ -402,7 +433,7 @@ def stats(request: Request):
                 reasons[k] = reasons.get(k, 0) + 1
     secs = [r["working_ms"] / 1000 for r in drafted if r["working_ms"] and r["mode"] == "live"]
     return {"runs": len(runs), "waiting": len(by("ready", "question")), "approved": len(approved), "drafted": len(drafted),
-            "unedited": sum(not any(d.get("edited") for d in r["drafts"].values()) for r in approved),
+            "unedited": sum(not any(r["drafts"][c].get("edited") for c in engine.approved(r)) for r in approved),
             "stopped": sum(r["status"] in ("stopped", "held") or bool(r["steps"]["person"]["state"] == "stopped") or r["steps"]["hook"]["state"] == "stopped" for r in done), "done": len(done),
             "seconds": round(statistics.median(secs), 1) if secs else None, "timed": len(secs), "hooks": sum(len(r["hooks"]) for r in runs), "turned_down": sorted(reasons.items(), key=lambda x: -x[1]),
             "identity": {"confirmed": len(sure), "checked": sum(bool(r.get("feedback")) for r in sure), "wrong": sum(r.get("feedback") == "wrong" for r in sure)},
@@ -417,12 +448,15 @@ def export(request: Request):
     safe = lambda v: "'" + v if v[:1] in "=+-@\t\r" else v
     stopped = db.contacts(request.state.desk)
     for r in db.runs(request.state.desk, 1000):
-        no = r["status"] == "approved" and records.check(r["prospect"], stopped, engine.seller_of(request.state.desk))
-        if r["status"] == "approved" and not (no and no["kind"] == "do_not_contact"):  # An opt-out after approval still counts.
-            d = r["drafts"][r["channel"]]
+        ready = engine.approved(r)
+        no = ready and records.check(r["prospect"], stopped, engine.seller_of(request.state.desk))
+        if no and no["kind"] == "do_not_contact":  # An opt-out after approval still counts.
+            continue
+        for ch in ready:
+            d = r["drafts"][ch]
             h = next(h for h in r["hooks"] if h["id"] == d["hook"])
-            w.writerow([safe(str(x)) for x in (r["prospect"]["name"], r["person"]["role"], r["prospect"]["company"], drafts.CHANNELS[r["channel"]]["label"], d["subject"],
-                                               " ".join(s["text"] for s in d["sentences"]), h["headline"], h["url"], time.strftime("%Y-%m-%d", time.gmtime(r["approved_at"])))])
+            w.writerow([safe(str(x)) for x in (r["prospect"]["name"], r["person"]["role"], r["prospect"]["company"], drafts.CHANNELS[ch]["label"], d["subject"], " ".join(s["text"] for s in d["sentences"]),
+                                               h["headline"], h["url"], time.strftime("%Y-%m-%d", time.gmtime(d.get("approved_at") or r.get("approved_at") or r["created"])))])
     return Response(out.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=approved-messages.csv"})
 
 

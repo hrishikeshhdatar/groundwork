@@ -276,6 +276,11 @@ def decide(prospect: dict, team: dict | None, people: list[dict], claims: list[d
         return {**base, "verdict": "confirmed", "title": f"{person} works at {company}",
                 "text": f"{solid[0]['publisher']} and {solid[1]['publisher']} say so, independently and within a year.", "options": []}
 
+    fresh = [c for c in solid if dates.age(c["date"], today) <= 200]
+    if not listed and not hidden and len(fresh) >= 2 and len(solid) >= 3:
+        return {**base, "verdict": "confirmed", "title": f"{person} is {a_an(base['role'])} at {company}",
+                "text": f"The team page we could read doesn't show them, and many list only some people. {len(solid)} independent sources do, {len(fresh)} of them from the last months.", "options": []}
+
     go = {"id": "vouch", "label": "Yes, this is the right person", "detail": "You take responsibility. The run is marked “confirmed by you”."}
     if listed:
         return {**base, "verdict": "unclear", "title": f"Only one source confirms {base['name']}",

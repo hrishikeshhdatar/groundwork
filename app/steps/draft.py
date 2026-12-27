@@ -5,11 +5,15 @@ from ..shapes import ColdRead, DraftWritten
 
 SHAPES = {
     "email": """A first email, 60 to 90 words, four sentences.
-1. The fact about them, in plain words from the hook's quote.
-2. A guess, starting with something like "My guess is", about the one thing this leaves hard for them.
-3. One plain sentence on what we do. Use the S source almost word for word, and claim no results.
-4. One question about sentence 1 that they can answer in a few words.
-Subject: 2 to 6 words a colleague would type about their topic.""",
+1. What they said or did, credited to them and shortened. Their own words start with "You said" or "In your interview you". Never repeat their sentence as if it were ours.
+2. A guess, starting with something like "My guess is", about one small, concrete thing this leaves hard on an ordinary Tuesday. No "mountains of", "at scale" or "challenges".
+3. One plain sentence on what we do, tied to that small thing. Stay within the S source, and claim no results.
+4. One question about sentence 1 that they can answer in a few words without thinking about us.
+Subject: 2 to 6 words a colleague would type about their topic.
+
+An example for another product and person. Learn the tone, copy nothing
+"You said the night shift was still writing handovers on paper. My guess is that the day team then phones the ward to ask what a note means. We turn spoken handovers into a short list per patient. Do the calls mostly come in the first hour, or all morning?"
+Bad: "At scale, handovers are a challenge. This leaves you with mountains of notes. We transform handovers. How do you currently manage them?" """,
     "li_note": """A LinkedIn connection note. At most 190 characters in total, one or two sentences. Only the fact about them and why you'd like to connect.
 No pitch, no product name, no question needed. No subject.""",
     "li_message": """A LinkedIn message, 35 to 60 words, conversational. The fact about them, one short line on what we do, one easy question. No subject.""",
@@ -30,6 +34,7 @@ The message
 Rules
 - Everything you state about them must be in the hook's quote. No other names, numbers or facts.
 - Give each sentence the id of the source it states: the hook's id, or S1, S2… for us. Null for guesses and questions.
+- If the hook is their own words, sentence 1 must credit them with "you". For a job ad, write "Your ad for …". For company news, name what the company did.
 - Write "you said" only if the hook says "their own words". For a talk or podcast you may write that they spoke about it.
 - Don't praise them. Don't say you saw, read, noticed or came across anything.
 - Write to "you", never use their name in the text. No greeting, no sign-off, no exclamation marks, no long dashes, no links.
@@ -37,7 +42,9 @@ Rules
 {care}"""
 
 COLD = """You are the person this message is addressed to. You don't know the sender. You read it on your phone between two meetings, and you have seen a thousand sales messages.
-Be honest, not kind. Could it go to anyone in a similar job? Does it feel like homework, a pitch, a template, flattery, or creepy? Then compare each sentence that has a source with that source.
+Be honest and fair. Could it go to anyone in a similar job?
+Then choose what it feels like. homework: it starts from one specific thing about me and asks something only I could answer. One plain sentence about their product doesn't change that. pitch: it's mainly about their product or its benefits. template: the first sentence is general, or I'd get the same with another name. flattery: it praises me. creepy: it uses something private.
+Then compare each sentence that has a source with that source.
 A sentence goes too far if it's stronger, wider or more certain than its source. A guess is fine if it's phrased as one."""
 
 

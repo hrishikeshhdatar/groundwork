@@ -33,8 +33,8 @@ async def look(p: dict, say) -> list[dict]:
     """Search results that name this person."""
     name = p["name"]
     say(f"No website given, so looking for everyone called {name}")
-    asks = [f'"{name}" {p["company"]} {p["role"]}'.strip(), f'"{name}" company job title', f'"{name}" director OR manager OR head OR founder OR engineer']
-    found = await apis.gather_searches(asks, n=8)
+    asks = [f'"{name}" {p["company"]} {p["role"]}'.strip(), f'"{name}" company job title']
+    found = await apis.gather_searches(asks, n=10)
     out, seen = [], set()
     for d in found:
         if d["url"] not in seen and names.names_person(f"{d['title']}\n{d['text']}", name):
@@ -44,8 +44,9 @@ async def look(p: dict, say) -> list[dict]:
 
 
 def options(answer: PeopleFound, docs: dict[str, dict], p: dict, today: date) -> list[dict]:
-    """One choice per company, checked by code. What the rep typed comes first, then today's jobs, then the newest."""
+    """One choice per person, checked by code. What the rep typed comes first, then today's jobs, then the newest."""
     groups: list[dict] = []
+    p_name, typed = p["name"], p["company"]
     for f in answer.people:
         d = docs.get(f.doc)
         whole = f"{d['title']}\n{d['text']}" if d else ""
@@ -61,15 +62,25 @@ def options(answer: PeopleFound, docs: dict[str, dict], p: dict, today: date) ->
             g.update(now=now, date=d["date"], publisher=d["publisher"], url=d["url"], quote=f.quote)
             g["role"] = f.role.strip() or g["role"]
         g["role"] = g["role"] or f.role.strip()
-    groups.sort(key=lambda g: g["date"] or "", reverse=True)
-    groups.sort(key=lambda g: (not names.same_company(g["company"], p["company"]), not g["now"]))
+    # Two companies named for this person on one page are one person's jobs. A page that lists many people is no such proof.
+    count = {k: sum(k in g["docs"] for g in groups) for k in docs}
+    people: list[list[dict]] = []
+    for g in groups:
+        joined = [p for p in people if any(k in o["docs"] and count[k] <= 5 for o in p for k in g["docs"])]
+        people = [p for p in people if p not in joined] + [[g, *(o for p in joined for o in p)]]
+    chosen = []
+    for p in people:
+        p.sort(key=lambda g: (names.same_company(g["company"], typed), g["now"], len(g["docs"]), g["date"] or ""), reverse=True)
+        chosen.append((p[0], [g for g in p[1:]]))
+    chosen.sort(key=lambda x: (names.same_company(x[0]["company"], typed), x[0]["now"], x[0]["date"] or "", len(x[0]["docs"])), reverse=True)
     out = []
-    for i, g in enumerate(groups[:MOST]):
+    for i, (g, rest) in enumerate(chosen[:MOST]):
         when = dates.parse(g["date"])
         n = len(g["docs"])
-        bits = [g["role"], "an earlier job" if not g["now"] else "", f"seen in {g['publisher']}" + (f", {when.strftime('%B %Y')}" if when else ", no date") + (f", and {n - 1} more" if n > 1 else "")]
-        out.append({"id": f"who{i}", "label": f"{p['name']} at {g['company']}", "detail": ". ".join(b[:1].upper() + b[1:] for b in bits if b) + ".", "quote": g["quote"], "url": g["url"],
-                    "name": p["name"], "role": g["role"], "company": g["company"], "now": g["now"]})
+        also = ", ".join(o["company"] + ("" if o["now"] else " (earlier)") for o in rest[:4])
+        bits = [g["role"], "an earlier job" if not g["now"] else "", f"seen in {g['publisher']}" + (f", {when.strftime('%B %Y')}" if when else ", no date") + (f", and {n - 1} more" if n > 1 else ""), f"also linked to {also}" if also else ""]
+        out.append({"id": f"who{i}", "label": f"{p_name} at {g['company']}", "detail": ". ".join(b[:1].upper() + b[1:] for b in bits if b) + ".", "quote": g["quote"], "url": g["url"],
+                    "name": p_name, "role": g["role"], "company": g["company"], "now": g["now"], "sources": n})
     return out
 
 
@@ -89,14 +100,14 @@ def question(p: dict, found: list[dict]) -> dict:
     if not found:
         return {"kind": "which", "title": f"Couldn't find where {p['name']} works", "text": "No page the app can read puts this name at a company. Many people have no public profile, so this isn't unusual.", "options": opts + [drop()]}
     n = len(found)
-    return {"kind": "which", "title": f"Which {p['name']} do you mean?", "text": (f"This name turns up at {n} companies. Some may be the same person in another job." if n > 1 else "This is the only one the app found.") + " Choose one, and it's checked properly next.",
+    return {"kind": "which", "title": f"Which {p['name']} do you mean?", "text": (f"There seem to be {n} people with this name." if n > 1 else "This is the only one the app found.") + " Choose one, and it's checked properly next.",
             "options": opts + [drop()]}
 
 
 async def website(company: str, say) -> str:
     """The company's own site. Its address has to look like the company's name, and the page has to say it."""
     found = {}
-    for d in await apis.gather_searches([f"{company} official website", f"{company} about us company"], n=6):
+    for d in await apis.gather_searches([f"{company} official website"], n=8):
         site = names.site_of(d["url"])
         if site not in names.NOT_OWN_SITE and names.own_address(site, company):
             found.setdefault(site, d)
