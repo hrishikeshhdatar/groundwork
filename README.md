@@ -14,7 +14,7 @@ On a Mac or Linux, in this folder:
 bash start.sh
 ```
 
-The first time, it asks for your two free keys: [Gemini](https://aistudio.google.com/apikey), which reads and writes, and [Tavily](https://app.tavily.com), which searches the web. It tries each one and saves them on your computer only. `bash start.sh keys` changes them. Skip them and the seven saved examples still work from start to finish.
+The first time, it asks for two free keys: one for the AI, from [Gemini](https://aistudio.google.com/apikey) or [OpenRouter](https://openrouter.ai/settings/keys), and one from [Tavily](https://app.tavily.com), which searches the web. It tries each one and saves them on your computer only. `bash start.sh keys` changes them. Skip them and the seven saved examples still work from start to finish.
 
 On Windows, or by hand: Python 3.12 or newer, `pip install -r requirements.txt`, copy `.env.example` to `.env` and add the keys, then `uvicorn app.main:app`.
 

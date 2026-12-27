@@ -28,9 +28,9 @@ async def _gemini(system: str, prompt: str, model: str) -> str:
     return "".join(p.get("text", "") for p in parts if not p.get("thought"))
 
 
-async def _openai(system: str, prompt: str, _model: str) -> str:
+async def _openai(system: str, prompt: str, model: str) -> str:
     r = await client().post(f"{config.OPENAI_BASE.rstrip('/')}/chat/completions", timeout=60, headers={"Authorization": f"Bearer {config.OPENAI_KEY}"},
-                            json={"model": config.OPENAI_MODEL, "temperature": 0.3, "response_format": {"type": "json_object"},
+                            json={"model": model, "temperature": 0.3, "response_format": {"type": "json_object"},
                                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]})
     if r.status_code >= 400:
         raise httpx.HTTPStatusError(r.text[:300], request=r.request, response=r)
@@ -50,7 +50,7 @@ def _choices(write: bool) -> list[tuple]:
         first, second = (config.GEMINI_WRITER, config.GEMINI_MODEL) if write else (config.GEMINI_MODEL, config.GEMINI_WRITER)
         out += [(_gemini, m) for m in dict.fromkeys([first, second, *config.GEMINI_SPARE])]
     if config.OPENAI_KEY and config.OPENAI_MODEL:
-        out.append((_openai, config.OPENAI_MODEL))
+        out += [(_openai, m.strip()) for m in config.OPENAI_MODEL.split(",") if m.strip()]
     return out
 
 
@@ -81,7 +81,10 @@ async def ask(shape: type[BaseModel], system: str, prompt: str, *, write: bool =
             wait = 0
         except httpx.HTTPStatusError as e:
             code = e.response.status_code
-            if code in (401, 403) or (code == 400 and "API key" in e.response.text):
+            if code == 403 and at + 1 < len(choices):  # Closed to one model isn't always closed to all.
+                trouble = "The AI key was refused. Check it in the app's settings."
+                at, wait = at + 1, 0
+            elif code in (401, 403) or (code == 400 and "API key" in e.response.text):
                 trouble = "The AI key was refused. Check it in the app's settings."
                 other = next((i for i in range(at + 1, len(choices)) if choices[i][0] is not call), None)
                 if other is None:
