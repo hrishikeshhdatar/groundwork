@@ -229,6 +229,15 @@ def fit(f: dict, seller: dict) -> tuple[str, str, dict | None]:
     return "makes_it_likely", "It makes the problem likely, but doesn't name it", p
 
 
+_BARE = set("a an and as at by for from guest host in is it its joins keynote moderator of on our panel panelist podcast session speaker speakers speaking stage talk the their this to webinar who will with episode conference summit event".split())
+
+
+def says_something(f: dict, person: dict) -> bool:
+    """“On the panel: Meera Nair, Larkfield Pay” proves she was there. It gives nothing to write about."""
+    known = set(text.words(f"{person['name']} {person['role']} {person['company']}")) | _BARE
+    return len([w for w in text.words(f["quote"]) if w not in known]) >= 3
+
+
 def judge(findings: list[dict], docs: dict[str, dict], person: dict, seller: dict, today: date) -> list[dict]:
     """Every finding goes through the same gates in the same order. The first one it fails is its reason."""
     out, start = [], dates.parse(person.get("since"))
@@ -263,7 +272,7 @@ def judge(findings: list[dict], docs: dict[str, dict], person: dict, seller: dic
              "A story from years ago" if f["years_ago"] else f"Too old: the limit for this kind is {MAX_AGE[kind] // 30} months"),
             ("decent", "Fine to mention to a stranger", not bad, f"Never a reason to write: {sensitive.label(bad) if bad else ''}"),
             ("role", rel_why, rel != "none", rel_why),
-            *([("fit", fit_why, how != "none", fit_why)] if how != "open" else []),
+            ("fit", fit_why, how != "none", fit_why) if how != "open" else ("fit", "It says something to write about", says_something(f, person), "It only says that they were there, which gives nothing to write about"),
         ]
         pts = points(kind, rel, how, days, seller["weights"])
         failed = next(({"gate": g, "why": why} for g, _, ok, why in gates if not ok), None)

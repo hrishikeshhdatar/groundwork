@@ -129,6 +129,8 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
 
     # 5. Length
     n = len(body.split())
+    if ctx.get("no_seller"):  # Without a line about a product, a good message is shorter.
+        rule = {**rule, "min": min(rule["min"], 25)}
     if rule["chars"]:
         full = len(body)
         add("length", f"{full} of {rule['chars']} characters", f"{full} characters. The most is {rule['chars']}." if full > rule["chars"] else

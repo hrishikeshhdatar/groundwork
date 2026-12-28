@@ -49,7 +49,7 @@ def test_skipping_it_judges_and_writes_without_a_product(web, world):
         {"text": "You said the positioning reached the wrong audience.", "source": "H1"}, {"text": "We help teams with that.", "source": None}, {"text": "What told you first?", "source": None}]}])
     web.post("/api/seller/pick", json={"value": "none"})
     r = settle(web, web.post("/api/runs", json={"prospect": JO, "channel": "email"}).json()["id"])
-    assert r["seller"]["company"] == "" and r["pick"] and "fit" not in [g["key"] for h in r["hooks"] for g in h["gates"]]
+    assert r["seller"]["company"] == "" and r["pick"] and not any("you sell" in g["label"] for h in r["hooks"] for g in h["gates"])
     assert any("Not given" in s for s, _ in world["prompts"]) and not any("Loopback" in s + p for s, p in world["prompts"])
     if r["drafts"]:
         assert any(c["key"] == "no_pitch" and not c["ok"] for c in r["drafts"]["email"]["checks"])
@@ -84,3 +84,10 @@ def test_a_place_in_the_headline_counts_as_sourced(web):
     r = settle(web, web.post("/api/runs", json={"case": "other_seller", "channel": "email"}).json()["id"])
     say = lambda place: next(c for c in web.post(f"/api/runs/{r['id']}/check", json={"subject": "the new office", "text": f"You are running the new Larkfield Pay office during its first months. Are you hiring in {place} yet?"}).json()["checks"] if c["key"] == "invented")
     assert say("Lisbon")["ok"] and not say("Madrid")["ok"]
+
+
+def test_being_on_a_panel_is_no_reason_on_its_own():
+    from app.steps.research import says_something
+    who = {"name": "Meera Nair", "role": "Head of Customer Support", "company": "Larkfield Pay"}
+    assert not says_something({"quote": "On the panel: Meera Nair, Head of Customer Support, Larkfield Pay"}, who)
+    assert says_something({"quote": "Meera Nair, Head of Customer Support at Larkfield Pay, will run the new office during its first months"}, who)
