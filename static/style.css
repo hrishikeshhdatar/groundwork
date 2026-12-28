@@ -107,3 +107,13 @@ mark.hot, .on mark { background: var(--marker); }
 .offscreen { position: fixed; top: 0; left: -200vw; }
 .choice .said { display: block; font-family: var(--voice); margin-top: .35rem; color: var(--ink); }
 .see { justify-self: start; margin: -.3rem 0 .5rem; }
+
+/* Bulk search */
+textarea.tall { min-height: 13.5rem; } form.over { outline: 3px dashed var(--ink); outline-offset: -8px; }
+.btn.file { position: relative; overflow: hidden; font-size: 1rem; } .btn.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .btn.file:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.rows td { padding: .4rem .5rem; vertical-align: middle; } .rows th { padding-inline: .5rem; } .rows td input:not([type=checkbox]) { margin: 0; min-width: 8.5rem; min-height: 2.4rem; padding: .35rem .5rem; border-color: transparent; background: transparent; } .rows td input:not([type=checkbox]):hover, .rows td input:not([type=checkbox]):focus { border-color: #8ba19b; background: #fff; }
+.rows .off td input:not([type=checkbox]) { color: var(--quiet); } .rows .say { font-size: .9rem; min-width: 14rem; } .rows .say.bad { color: var(--fail); font-weight: 600; } .rows .say.warn { color: var(--wait); font-weight: 600; } .rows .say.ok { color: var(--quiet); }
+.how-far { border: 0; padding: 0; margin-top: 1rem; } .how-far legend { font-weight: 600; font-size: .925rem; padding: 0; margin-bottom: .4rem; } .how-far .tick + .tick { margin-top: .5rem; } input[type=radio] { width: 1.15rem; height: 1.15rem; accent-color: var(--ink); flex: none; margin-top: .2rem; }
+.progress { display: flex; height: .8rem; background: #d5e0dd; border-radius: 3px; overflow: hidden; margin-bottom: .6rem; } .progress i { display: block; transition: width .3s; } .progress .ready { background: var(--ink); } .progress .ask { background: var(--marker); } .progress .none { background: #8ba19b; } .progress .fail { background: var(--fail); }
+.state.found { background: var(--marker); padding: .1rem .45rem; border-radius: 3px; } .fromlist { justify-content: space-between; } h1 + .lede + form { max-width: none; }
+@media (max-width: 46rem) { .rows thead th:not(:first-child) { display: none; } .rows tr { display: grid; grid-template-columns: 2rem 1fr; padding: .6rem .5rem; border-top: 1px solid var(--line); } .rows tr td { border: 0; padding: .15rem .3rem; } .rows td:not(:first-child) { grid-column: 2; } .rows td:first-child { grid-row: 1; } .rows td[data-l] input:not([type=checkbox]) { border-color: var(--line); } }

@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, model_validator
 
-from . import cases, config, db, engine, seller
+from . import bulk, cases, config, db, engine, seller
 from .llm import AIProblem, ask
 from .rules import drafts, names, text
 from .rules.score import DEFAULT_WEIGHTS, LEVELS
@@ -85,9 +85,24 @@ class NewRun(Clean):
     live: bool = False
 
 
-class Csv(Clean):
-    text: str = Field(max_length=200_000)
+class BulkRow(Clean):
+    line: int = 0
+    name: str = Field("", max_length=300)
+    role: str = Field("", max_length=300)
+    company: str = Field("", max_length=300)
+    website: str = Field("", max_length=300)
+    note: str = Field("", max_length=6000)
+    linkedin: str = ""
+    case: str | None = None
+
+
+class Bulk(Clean):
+    text: str = Field("", max_length=300_000)
+    rows: list[BulkRow] = Field(default_factory=list, max_length=1000)
     channel: str = "auto"
+    title: str = Field("", max_length=80)
+    only_person: bool = False
+    sample: bool = False
 
 
 class Act(Clean):
@@ -150,6 +165,19 @@ def new_run(did: str, prospect: dict, channel: str, case: str | None = None) -> 
     return run
 
 
+WAITING = ("ready", "question", "found")
+RESULT = {"queued": "Waiting to start", "working": "Working", "paused": "Paused", "found": "Right person, no message yet", "question": "Needs your answer", "ready": "Ready to review", "approved": "Approved",
+          "rejected": "Turned down", "held": "No good reason to write", "stopped": "Stopped", "failed": "Failed"}
+
+
+def sheet(name: str, head: list[str], rows: list[list]) -> Response:
+    """A CSV that Excel opens correctly, and in which no cell can act as a formula."""
+    safe = lambda v: "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+    out = io.StringIO()
+    csv.writer(out).writerows([head, *[[safe(str(x)) for x in r] for r in rows]])
+    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
 def view(run: dict) -> dict:
     out = {k: v for k, v in run.items() if k not in ("found", "home_code", "docs")}
     out["docs"] = {k: {x: d.get(x) for x in ("kind", "publisher", "date")} for k, d in run["docs"].items()}
@@ -160,9 +188,10 @@ def view(run: dict) -> dict:
 
 
 def brief(run: dict) -> dict:
-    p = run["prospect"]
+    p, hook = run["prospect"], next((h for h in run["hooks"] if h["id"] == run.get("pick")), None)
     return {"id": run["id"], "created": run["created"], "status": run["status"], "headline": run["headline"], "name": p["name"] or p["company"], "role": p["role"], "company": p["company"],
-            "mode": run["mode"], "case": run.get("case"), "seconds": round(run["working_ms"] / 1000, 1), "channel": run["channel"] if run["drafts"] else None, "feedback": run.get("feedback")}
+            "mode": run["mode"], "case": run.get("case"), "seconds": round(run["working_ms"] / 1000, 1), "channel": run["channel"] if run["drafts"] else None, "feedback": run.get("feedback"),
+            "batch": (run.get("batch") or {}).get("id"), "hook": hook and {"text": hook["headline"], "points": hook["points"]["total"]}}
 
 
 def find(request: Request, rid: str) -> dict:
@@ -176,7 +205,7 @@ def find(request: Request, rid: str) -> dict:
 def boot(request: Request):
     return {"held": config.HELD, "hosted": config.ON_VERCEL, "cases": cases.listed(), "channels": {k: v["label"] for k, v in drafts.CHANNELS.items()}, "steps": engine.STEPS, "seller": engine.seller_of(request.state.desk),
             "keys": {"ai": config.HAS_AI, "search": config.HAS_SEARCH}, "functions": {k: v[0] for k, v in names.FUNCTIONS.items()}, "statuses": STATUS, "byHand": BY_HAND_MINUTES,
-            "weights": DEFAULT_WEIGHTS, "levels": {k: v[1] for k, v in LEVELS.items()}, "csvMax": config.CSV_MAX}
+            "weights": DEFAULT_WEIGHTS, "levels": {k: v[1] for k, v in LEVELS.items()}, "bulkMax": config.BULK_LINES}
 
 
 @app.get("/api/runs")
@@ -211,38 +240,146 @@ async def all_examples(request: Request):
     return {"started": len(cases.CASES)}
 
 
-@app.post("/api/runs/csv")
-async def create_many(request: Request, body: Csv):
-    raw = body.text.lstrip("\ufeff").strip()
-    head = raw.split("\n", 1)[0]
-    try:
-        rows = list(csv.DictReader(io.StringIO(raw), delimiter=max("\t;,", key=head.count)))  # Excel in much of Europe writes semicolons, and a pasted sheet has tabs.
-    except csv.Error:
-        raise HTTPException(422, "This doesn't read as a CSV file. Save the sheet as CSV and try again.")
-    if not rows:
-        raise HTTPException(422, "The list is empty. The first line needs column names: name, role, company, website, note.")
-    pick = lambda r, *ks: next((str(v).strip() for want in ks for k, v in r.items() if k and re.sub(r"[_\s-]+", " ", k.strip().lower()) == want and v), "")
-    full = lambda r: pick(r, "name", "full name", "prospect", "contact name", "contact") or f"{pick(r, 'first name', 'firstname')} {pick(r, 'last name', 'lastname', 'surname')}".strip()
-    good, bad = [], []
-    for i, r in enumerate(rows, 2):
+# Bulk search --------------------------------------------------------------------------------
+def left(did: str) -> int:
+    return max(0, min(config.DESK_LIVE_RUNS - db.live_today(did), config.DAILY_LIVE_RUNS - db.live_today()))
+
+
+def judge_rows(did: str, rows: list[BulkRow], sample: bool = False) -> list[dict]:
+    """What would happen to each line. It costs nothing, because nothing is looked up."""
+    known, mine, sold = db.contacts(did), db.runs(did), engine.seller_of(did)
+    seen, out = {}, []
+    for r in rows:
+        raw = {k: getattr(r, k) for k in ("name", "role", "company", "website", "note")}
+        row = {"line": r.line, **raw, "state": "ok", "why": "", "case": None}
+        out.append(row)
         try:
-            good.append(clean_prospect(Prospect(name=full(r), role=pick(r, "role", "title", "job title", "position"), company=pick(r, "company", "company name", "account", "account name", "organization"),
-                                                website=pick(r, "website", "company website", "domain", "company domain", "company domain name", "website url", "url", "site", "email", "work email"), note=pick(r, "note", "notes")[:6000])))
+            if r.linkedin and not (raw["name"] or raw["company"]):
+                raise HTTPException(422, "LinkedIn can't be read automatically. Write the name and the company instead.")
+            row["case"] = bulk.example(row) if sample or r.case else None
+            p = dict(cases.get(row["case"])["prospect"]) if row["case"] else clean_prospect(Prospect(**raw))
         except (HTTPException, ValueError) as e:
-            bad.append({"line": i, "why": getattr(e, "detail", "Something in this line is too long.")})
-    seen, unique = set(), []
-    for p in good:
-        k = (names.company_key(p["company"]), " ".join(names.name_parts(p["name"])))
+            row.update(state="bad", why=getattr(e, "detail", "Something in this line is too long."))
+            continue
+        row.update(p)
+        k = (names.company_key(p["company"]), " ".join(names.name_parts(p["name"])).lower())
         if k in seen:
-            bad.append({"line": 0, "why": f"{p['name'] or p['company']} is on the list twice. It runs once."})
-        else:
-            seen.add(k)
-            unique.append(p)
-    if len(unique) > config.CSV_MAX:
-        raise HTTPException(422, f"That's {len(unique)} prospects. The most at once is {config.CSV_MAX}.")
-    if unique:
-        room(request.state.desk, len(unique))
-    return {"started": [new_run(request.state.desk, p, body.channel)["id"] for p in unique], "skipped": bad}
+            row.update(state="bad", why=f"The same as line {seen[k]}.")
+            continue
+        seen[k] = r.line
+        stop = records.check(p, known + (cases.CONTACTS if row["case"] else []), sold) or (None if row["case"] or not p["name"] else records.recent({"id": None, "prospect": p}, mine, engine.RECENT_DAYS))
+        if stop:
+            row.update(state="warn" if stop["can_go_on"] else "bad", why=stop["title"] + ".")
+        elif not p["name"]:
+            row["why"] = "No name, so it will suggest who to pick."
+        elif not p["company"]:
+            row["why"] = "No company, so it will ask which person you mean."
+    return out
+
+
+@app.post("/api/bulk/check")
+def check_bulk(request: Request, body: Bulk):
+    rows = body.rows
+    if not rows:
+        try:
+            rows = [BulkRow(**{k: str(v)[:6000 if k == "note" else 300] if k != "line" else v for k, v in r.items()}) for r in bulk.read(body.text)]
+        except ValueError:
+            raise HTTPException(422, "This doesn't read as a list. Paste one prospect per line, or save your sheet as CSV.")
+    if not rows:
+        raise HTTPException(422, "The list is empty. Paste one prospect per line.")
+    if len(rows) > config.BULK_LINES:
+        raise HTTPException(422, f"That's {len(rows)} lines. The most at once is {config.BULK_LINES}. Split the list.")
+    return {"rows": judge_rows(request.state.desk, rows, body.sample), "left": left(request.state.desk)}
+
+
+@app.post("/api/bulk")
+async def start_bulk(request: Request, body: Bulk):
+    did = request.state.desk
+    if body.channel != "auto" and body.channel not in drafts.CHANNELS:
+        raise HTTPException(422, "That channel doesn't exist.")
+    if len(body.rows) > config.BULK_LINES:
+        raise HTTPException(422, f"The most at once is {config.BULK_LINES} lines.")
+    rows = judge_rows(did, body.rows)
+    good, bad = [r for r in rows if r["state"] != "bad"], [r for r in rows if r["state"] == "bad"]
+    if not good:
+        raise HTTPException(422, "No line on this list can be searched. Fix one first.")
+    need = sum(not r["case"] for r in good)
+    if need > left(did):
+        raise HTTPException(429, f"That's {need} live searches, and {left(did)} are left for today. Untick some.")
+    batch = {"id": db.new_id(), "title": body.title.strip() or f"List of {len(good)}", "at": time.time()}
+    for r in good:
+        c = cases.get(r["case"]) if r["case"] else None
+        p = dict(c["prospect"]) if c else {k: r[k] for k in ("name", "role", "company", "website", "note")}
+        run = engine.blank(p, "email" if body.channel == "followup" else body.channel, mode="saved" if c else "live", case=r["case"])
+        run.update(batch=batch, only_person=body.only_person, allowed=r["state"] == "warn")  # Ticking a line with a warning is the decision to go on.
+        engine.start(did, db.add_run(did, run))
+    return {"id": batch["id"], "started": len(good), "skipped": [{"line": r["line"], "why": r["why"]} for r in bad]}
+
+
+def batch_of(request: Request, bid: str) -> list[dict]:
+    runs = db.runs_in(request.state.desk, bid) if re.fullmatch(r"\w{12}", bid) else []
+    if not runs:
+        raise HTTPException(404, "This list doesn't exist on this desk. Lists open only in the browser that started them.")
+    return runs
+
+
+@app.get("/api/bulk")
+def all_bulk(request: Request):
+    out: dict[str, dict] = {}
+    for r in db.runs(request.state.desk, 1000):
+        if b := r.get("batch"):
+            x = out.setdefault(b["id"], {**b, "total": 0, "open": 0, "waiting": 0, "approved": 0})
+            x["total"] += 1
+            x["open"] += r["status"] in ("queued", "working", "paused")
+            x["waiting"] += r["status"] in WAITING
+            x["approved"] += bool(engine.approved(r))
+    return {"lists": sorted(out.values(), key=lambda x: -x["at"]), "left": left(request.state.desk), "sample": bulk.SAMPLE}
+
+
+@app.get("/api/bulk/{bid}")
+def one_bulk(request: Request, bid: str):
+    runs = batch_of(request, bid)
+    return {**runs[0]["batch"], "runs": [brief(r) for r in runs]}
+
+
+@app.post("/api/bulk/{bid}/{action}")
+async def act_bulk(request: Request, bid: str, action: str):
+    did, runs = request.state.desk, batch_of(request, bid)
+    pick = {"pause": ("queued",), "carry": ("paused",), "retry": ("failed",), "write": ("found",)}.get(action)
+    if not pick:
+        raise HTTPException(404, "That action doesn't exist.")
+    n = 0
+    for r in [r for r in runs if r["status"] in pick]:
+        if action == "pause":
+            n += db.move(r, "queued", status="paused", headline="Paused before it started")
+            continue
+        if action == "write":
+            engine.note(r, "You", "Chose to go on to research and a message")
+            r["only_person"] = False
+        if db.move(r, r["status"], status="queued", headline="Waiting to start", question=None):
+            engine.start(did, r)
+            n += 1
+    return {"changed": n}
+
+
+@app.get("/api/bulk/{bid}/results.csv")
+def bulk_results(request: Request, bid: str):
+    runs, known, sold = batch_of(request, bid), db.contacts(request.state.desk), engine.seller_of(request.state.desk)
+    rows = []
+    for r in runs:
+        p, h = r["prospect"], next((h for h in r["hooks"] if h["id"] == r.get("pick")), None)
+        stop = records.check(p, known, sold)
+        ready = [] if stop and stop["kind"] == "do_not_contact" else engine.approved(r)
+        for ch in ready or [None]:  # Only an approved message leaves the app.
+            d = r["drafts"][ch] if ch else None
+            rows.append([p["name"], (r.get("person") or {}).get("role") or p["role"], p["company"], p["website"], RESULT[r["status"]], r["headline"], h["headline"] if h else "", h["points"]["total"] if h else "", h["url"] if h else "",
+                         drafts.CHANNELS[ch]["label"] if ch else "", d["subject"] if d else "", " ".join(s["text"] for s in d["sentences"]) if d else ""])
+    return sheet("bulk-results.csv", ["name", "role", "company", "website", "status", "what happened", "reason to write", "points", "source", "channel", "subject", "approved message"], rows)
+
+
+@app.get("/api/open")
+def open_runs(request: Request):
+    return {"open": db.open_ids(request.state.desk)}
 
 
 @app.get("/api/runs/{rid}")
@@ -269,12 +406,21 @@ async def act(request: Request, rid: str, action: str, body: Act):
     if engine.busy(rid) or run["status"] in ("queued", "working"):
         raise HTTPException(409, "It's still working. Wait a moment.")
     s = engine.seller_of(did)
+    if run["status"] == "paused" and action != "carry":
+        raise HTTPException(422, "This one is paused. Carry on first.")
 
     def go(step, why):
         run.update(next=step, question=None, notice=None)
         engine.note(run, "You", why)
         engine.start(did, run)
         return {"id": rid}
+
+    if action == "carry":
+        if run["status"] not in ("paused", "found"):
+            raise HTTPException(422, "There is nothing to carry on with.")
+        if run["status"] == "found":
+            run["only_person"] = False
+        return go(run["next"], "Chose to carry on")
 
     if action == "answer":
         opt = next((o for o in (run.get("question") or {}).get("options", []) if o["id"] == body.option), None)
@@ -422,7 +568,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
 def stats(request: Request):
     runs = db.runs(request.state.desk, 1000)
     by = lambda *st: [r for r in runs if r["status"] in st]
-    done = [r for r in runs if r["status"] not in ("queued", "working", "failed")]
+    done = [r for r in runs if r["status"] not in ("queued", "working", "paused", "failed")]
     drafted = [r for r in runs if r["drafts"]]
     approved = [r for r in runs if engine.approved(r)]
     sure = [r for r in runs if (r.get("person") or {}).get("verdict") == "confirmed"]
@@ -434,7 +580,7 @@ def stats(request: Request):
                      "role": "Not about their job", "fit": "Doesn't lead to what you sell", "points": "Too weak"}[h["failed"]["gate"]]
                 reasons[k] = reasons.get(k, 0) + 1
     secs = [r["working_ms"] / 1000 for r in drafted if r["working_ms"] and r["mode"] == "live"]
-    return {"runs": len(runs), "waiting": len(by("ready", "question")), "approved": len(approved), "drafted": len(drafted),
+    return {"runs": len(runs), "waiting": len(by(*WAITING)), "approved": len(approved), "drafted": len(drafted),
             "unedited": sum(not any(r["drafts"][c].get("edited") for c in engine.approved(r)) for r in approved),
             "stopped": sum(r["status"] in ("stopped", "held") or r["steps"]["person"]["state"] in ("stopped", "ask") or r["steps"]["hook"]["state"] == "stopped" or bool(r.get("vouched") or r.get("chosen")) for r in done), "done": len(done),
             "seconds": round(statistics.median(secs), 1) if secs else None, "timed": len(secs), "hooks": sum(len(r["hooks"]) for r in runs), "turned_down": sorted(reasons.items(), key=lambda x: -x[1]),
@@ -444,10 +590,7 @@ def stats(request: Request):
 
 @app.get("/api/export.csv")
 def export(request: Request):
-    out = io.StringIO()
-    w = csv.writer(out)
-    w.writerow(["name", "role", "company", "channel", "subject", "message", "hook", "source", "approved"])
-    safe = lambda v: "'" + v if v[:1] in "=+-@\t\r" else v
+    rows = []
     stopped = db.contacts(request.state.desk)
     for r in db.runs(request.state.desk, 1000):
         ready = engine.approved(r)
@@ -457,9 +600,9 @@ def export(request: Request):
         for ch in ready:
             d = r["drafts"][ch]
             h = next(h for h in r["hooks"] if h["id"] == d["hook"])
-            w.writerow([safe(str(x)) for x in (r["prospect"]["name"], r["person"]["role"], r["prospect"]["company"], drafts.CHANNELS[ch]["label"], d["subject"], " ".join(s["text"] for s in d["sentences"]),
-                                               h["headline"], h["url"], time.strftime("%Y-%m-%d", time.gmtime(d.get("approved_at") or r.get("approved_at") or r["created"])))])
-    return Response(out.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=approved-messages.csv"})
+            rows.append([r["prospect"]["name"], r["person"]["role"], r["prospect"]["company"], drafts.CHANNELS[ch]["label"], d["subject"], " ".join(s["text"] for s in d["sentences"]),
+                                               h["headline"], h["url"], time.strftime("%Y-%m-%d", time.gmtime(d.get("approved_at") or r.get("approved_at") or r["created"]))])
+    return sheet("approved-messages.csv", ["name", "role", "company", "channel", "subject", "message", "hook", "source", "approved"], rows)
 
 
 @app.get("/api/contacts")

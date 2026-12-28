@@ -72,3 +72,5 @@ flowchart TD
 **When the AI is full or down,** the second Gemini model takes over, then any other service that's set up. A step that hangs is stopped, and "Try again" carries on from that step.
 
 **Channel.** A strong personal hook gets an email. A team signal gets a short message. A thin hook gets a one-line note.
+
+**Bulk search spends nothing until you agree.** Each line is read, checked for repeats, opt-outs, customers and earlier drafts, and shown in a table you can correct. Then every ticked prospect goes through the same seven steps, three at a time. You can stop after "Right person?" to clean a list first. Nobody approves in bulk, because each message has to be read by a person.

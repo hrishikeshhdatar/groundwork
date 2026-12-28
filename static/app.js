@@ -32,11 +32,14 @@ addEventListener("popstate", () => route());
 async function route() {
   clearTimeout(timer); current = null;
   const path = location.pathname;
-  document.querySelectorAll(".top nav a").forEach((a) => a.getAttribute("href") === path ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll(".top nav a").forEach((a) => (a.getAttribute("href") === path || (path.startsWith("/bulk/") && a.getAttribute("href") === "/bulk")) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   try {
     boot ||= await api("/api/boot");
+    pump();
     const run = path.match(/^\/runs\/(\w+)$/);
     if (run) await runPage(run[1]);
+    else if (path === "/bulk") await bulkStart();
+    else if (path.startsWith("/bulk/")) await bulkList(path.slice(6));
     else if (path === "/dashboard") await dashboard();
     else if (path === "/do-not-contact") await contacts();
     else if (path === "/what-you-sell") sellerPage();
@@ -69,9 +72,7 @@ function home() {
       ${channelPicker()}
       <button class="btn main">Start research</button>
     </form>
-    <details class="gap" id="many"><summary>Run a whole list</summary>
-      <form class="stack"><label>Paste a CSV <span class="quiet">with the columns name, role, company, website, note. First and last name can be separate columns, and an email can stand in for the website. Up to ${boot.csvMax} at once.</span><textarea name="text" spellcheck="false" placeholder="name,role,company,website"></textarea></label>
-      <label>Or choose a file<br><input type="file" accept=".csv,text/csv"></label>${channelPicker()}<button class="btn">Run the list</button></form></details>
+    <p class="gap">Have more than one? <a href="/bulk" data-go>Search a whole list at once</a>.</p>
   </section>
   <section aria-labelledby="ex">
     <h2 id="ex">Try a situation</h2>
@@ -80,18 +81,28 @@ function home() {
   </section></div>`;
   $("#one").onsubmit = attempt(async (e) => { const f = Object.fromEntries(new FormData(e.target)); const { channel, ...prospect } = f; go(`/runs/${(await api("/api/runs", "POST", { prospect, channel })).id}`); });
   main.querySelectorAll("[data-case]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await api("/api/runs", "POST", { case: b.dataset.case })).id}`)));
-  const list = $("#many form");
-  $("input[type=file]", list).onchange = async (e) => { const f = e.target.files[0]; if (f) list.text.value = await f.text(); };
-  list.onsubmit = attempt(async () => { const r = await api("/api/runs/csv", "POST", { text: list.text.value, channel: list.channel.value }); toast(`${plural(r.started.length, "prospect")} started.${r.skipped.length ? ` ${plural(r.skipped.length, "line")} skipped: ${r.skipped[0].why}` : ""}`); if (r.started.length) go("/dashboard"); });
 }
 
-// Some hosts only work while a request is open. There, this page asks for the work and waits.
+// Some hosts only work while a request is open. There, this page asks for the work and waits. It goes on whichever page is showing.
 const driving = new Set();
-async function drive(id) {
-  if (!boot.held || driving.has(id) || driving.size >= 3) return;
+let pumping;
+async function drive(id, first) {
+  if (!boot.held || driving.has(id) || driving.size >= (first ? 4 : 3)) return;
   driving.add(id);
-  try { await api(`/api/runs/${id}/work`, "POST"); } catch { /* The next look at the run tries again. */ }
-  setTimeout(() => driving.delete(id), 1500);
+  let worked = false;
+  try { worked = (await api(`/api/runs/${id}/work`, "POST")).worked; } catch { /* The next look tries again. */ }
+  if (!worked) await new Promise((ok) => setTimeout(ok, 1500));
+  driving.delete(id);
+  pump();
+}
+async function pump() {
+  if (!boot?.held) return;
+  clearTimeout(pumping);
+  let open = [];
+  try { open = (await api("/api/open")).open; } catch { pumping = setTimeout(pump, 6000); return; }
+  open.forEach((id) => drive(id));
+  clearTimeout(pumping);
+  if (open.length) pumping = setTimeout(pump, 3000);
 }
 
 // One run ----------------------------------------------------------------------------------
@@ -104,7 +115,7 @@ async function runPage(id) {
     if (current !== id) return;
     const now = JSON.stringify(run);
     if (now !== last) { drawRun(run); last = now; }
-    if (run.busy) { drive(id); timer = setTimeout(tick, boot.held ? 900 : 450); }
+    if (run.busy) { drive(id, true); timer = setTimeout(tick, boot.held ? 900 : 450); }
   };
   await tick();
 }
@@ -121,6 +132,8 @@ function drawRun(run) {
     <div class="head"><div><h1>${esc(p.name || p.company)}</h1><p class="quiet">${esc([(per && per.role) || p.role, p.company].filter(Boolean).join(", "))}${run.site_found ? `. <span class="small">Website found by the app: ${esc(p.website)}</span>` : ""}</p></div><span class="badge">${esc(how)}</span></div>
     ${run.busy ? liveView(run, active) : ""}
     ${run.status === "failed" ? `<section class="sheet stack"><h2>It stopped</h2><p>${esc(run.headline)}</p><button class="btn main" id="retry">Try again</button></section>` : ""}
+    ${run.batch ? `<p class="small row fromlist"><a href="/bulk/${run.batch.id}" data-go>Back to ${esc(run.batch.title)}</a>${run.busy ? "" : '<button class="btn plain" id="nextup">Next one that needs you</button>'}</p>` : ""}
+    ${["paused", "found"].includes(run.status) ? `<section class="sheet stack"><h2>${esc(run.headline)}</h2><p>${run.status === "found" ? "You asked to check the person only. Nothing has been researched or written yet." : "You paused the list before its turn came."}</p><button class="btn main" id="carry">${run.status === "found" ? "Look for a reason to write" : "Carry on with this one"}</button></section>` : ""}
     ${run.question ? question(run) : ""}
     ${run.status === "rejected" ? `<section class="sheet stack"><h2>${esc(run.headline)}</h2><a class="btn" href="/" data-go>Next prospect</a></section>` : ""}
     ${run.notice ? `<p class="tip">${esc(run.notice)}</p>` : ""}
@@ -224,6 +237,8 @@ function wire(run) {
   on("#retry", async () => { await post("retry"); await again(); });
   on("#delete", async () => { if (confirm("Delete this run? It can't be brought back.")) { await api(`/api/runs/${id}`, "DELETE"); go("/dashboard"); } });
   on("#approve", async () => { await post("approve", { value: $("#read")?.checked ? "read" : "" }); await again(); });
+  on("#carry", async () => { await post("carry"); await again(); });
+  on("#nextup", async () => { const next = nextWaiting((await api(`/api/bulk/${run.batch.id}`)).runs, run.id); if (next) go(`/runs/${next.id}`); else { toast("Nothing else on this list needs you."); go(`/bulk/${run.batch.id}`); } });
   on("#reopen", async () => { await post("reopen"); await again(); });
   on("#ask", () => { $("#change").classList.toggle("hide"); $("#no").classList.add("hide"); $("#change input").focus(); });
   on("#reject", () => { $("#no").classList.toggle("hide"); $("#change").classList.add("hide"); $("#no input").focus(); });
@@ -250,7 +265,8 @@ function wire(run) {
 }
 
 // Dashboard --------------------------------------------------------------------------------
-const STATE = { queued: "Waiting to start", working: "Working", question: "Needs your answer", ready: "Ready to review", approved: "Approved", rejected: "Turned down", held: "No message written", stopped: "Stopped", failed: "Failed" };
+const STATE = { queued: "Waiting to start", working: "Working", paused: "Paused", found: "Right person", question: "Needs your answer", ready: "Ready to review", approved: "Approved", rejected: "Turned down", held: "No message written", stopped: "Stopped", failed: "Failed" };
+const WAITS = ["ready", "question", "found"];
 let filter = "all";
 async function dashboard() {
   title("Dashboard"); current = "dashboard";
@@ -259,7 +275,7 @@ async function dashboard() {
   if (!runs.length) { main.innerHTML = `<h1>No runs yet</h1><p class="lede">Runs, results and what they cost in time show up here.</p><div class="row gap"><button class="btn main" id="fill">Fill it with the examples</button><a class="btn" href="/" data-go>Start with a prospect</a></div><p class="small quiet gap">Runs belong to the browser that starts them, so a new visitor starts with an empty dashboard.</p>`; $("#fill").onclick = attempt(async () => { await api("/api/runs/examples", "POST"); dashboard(); }); return; }
   const id = s.identity, saved = s.seconds ? Math.max(0, Math.round(s.timed * (boot.byHand - s.seconds / 60))) : 0;
   const groups = { all: "All", todo: "Needs you", approved: "Approved", none: "No message", failed: "Failed" };
-  const inGroup = (r) => filter === "all" || (filter === "todo" && ["ready", "question"].includes(r.status)) || (filter === "approved" && r.status === "approved") || (filter === "none" && ["held", "stopped", "rejected"].includes(r.status)) || (filter === "failed" && r.status === "failed");
+  const inGroup = (r) => filter === "all" || (filter === "todo" && WAITS.includes(r.status)) || (filter === "approved" && r.status === "approved") || (filter === "none" && ["held", "stopped", "rejected"].includes(r.status)) || (filter === "failed" && r.status === "failed");
   const most = Math.max(1, ...s.turned_down.map(([, n]) => n));
   main.innerHTML = `<div class="head"><div><h1>${s.waiting ? `${plural(s.waiting, "prospect")} ${s.waiting === 1 ? "needs" : "need"} you` : "Nothing is waiting for you"}</h1><p class="quiet">${plural(s.runs, "run")} on this desk, ${s.live} live</p></div><div class="row"><a class="btn" href="/api/export.csv" download>Download approved messages</a></div></div>
   <div class="facts">
@@ -274,8 +290,116 @@ async function dashboard() {
   main.querySelectorAll("[data-w]").forEach((i) => { i.style.width = `${i.dataset.w}%`; });
   main.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { filter = b.dataset.filter; dashboard(); });
   const open = runs.filter((r) => ["queued", "working"].includes(r.status));
-  open.slice().reverse().forEach((r) => drive(r.id));
   if (open.length) timer = setTimeout(() => current === "dashboard" && dashboard(), 1500);
+}
+
+// Bulk search ------------------------------------------------------------------------------
+const FIELDS = [["name", "Name"], ["role", "Job title"], ["company", "Company"], ["website", "Website"]];
+const nextWaiting = (runs, after) => { const i = runs.findIndex((r) => r.id === after); return [...runs.slice(i + 1), ...runs.slice(0, Math.max(i, 0))].find((r) => WAITS.includes(r.status) && r.id !== after); };
+
+async function bulkStart() {
+  title("Bulk search"); current = "bulk";
+  const { lists, left, sample } = await api("/api/bulk");
+  if (current !== "bulk") return;
+  main.innerHTML = `<h1>Search a whole list</h1><p class="lede">Paste your prospects, one per line. You see how each line was read, and nothing is looked up until you press Search.</p>
+  <form id="paste" class="sheet stack gap"><label>Your list<textarea name="text" class="tall" spellcheck="false" placeholder="Jo Park, Marketing Director, Acme&#10;Sam Lee - Head of Support at Beta Foods&#10;gamma.com"></textarea></label>
+  <p class="small quiet">Copied straight from Excel or Google Sheets works too, with or without column names. So does a CSV file. Up to ${boot.bulkMax} lines.</p>
+  <div class="row"><button class="btn main">Check the list</button><label class="btn file">Choose a file<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label><button type="button" class="btn plain" id="sample">Use the sample list</button></div></form>
+  <section id="sheet" class="gap" aria-live="polite"></section>
+  ${lists.length ? `<section class="gap"><h2>Earlier lists</h2><div class="scroll gap"><table class="table"><thead><tr><th>List</th><th>Progress</th><th class="opt">Needs you</th><th class="opt">Approved</th><th class="opt">Started</th></tr></thead><tbody>${lists.map((l) => `<tr><td><a href="/bulk/${l.id}" data-go><b>${esc(l.title)}</b></a></td><td>${l.total - l.open} of ${l.total} done</td><td class="opt">${l.waiting}</td><td class="opt">${l.approved}</td><td class="opt nowrap">${esc(when(l.at))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
+  const f = $("#paste"); let name = "", isSample = false;
+  const check = async () => { const r = await api("/api/bulk/check", "POST", { text: f.text.value, sample: isSample }); bulkSheet(r, name); };
+  f.text.oninput = () => { isSample = false; };
+  f.onsubmit = attempt(check);
+  $("#sample").onclick = attempt(async () => { f.text.value = sample; name = "Sample list"; isSample = true; await check(); });
+  const take = attempt(async (file) => {
+    if (/\.(xlsx?|numbers|ods|pdf|docx?)$/i.test(file.name)) throw new Error("This kind of file can't be read here. Save it as CSV, or copy the cells and paste them.");
+    if (file.size > 300000) throw new Error("This file is too big for one list. Split it.");
+    f.text.value = await file.text(); name = file.name.replace(/\.\w+$/, "").slice(0, 80); isSample = false; await check();
+  });
+  $("input[type=file]", f).onchange = (e) => { const file = e.target.files[0]; e.target.value = ""; if (file) take(file); };
+  f.ondragover = (e) => { e.preventDefault(); f.classList.add("over"); }; f.ondragleave = () => f.classList.remove("over");
+  f.ondrop = (e) => { f.classList.remove("over"); const file = e.dataTransfer.files[0]; if (file) { e.preventDefault(); take(file); } };
+}
+
+function bulkSheet(first, name) {
+  let rows = first.rows, left = first.left, asked = 0;
+  const live = () => rows.filter((r) => r.on && !r.case).length;
+  const tick = () => { let room = left; rows.forEach((r) => { if (r.on === undefined || r.state === "bad") r.on = r.state === "ok" && (r.case || room > 0); if (r.on && !r.case) room--; }); };
+  tick();
+  const box = $("#sheet");
+  box.innerHTML = `<div class="head"><div><h2>Check how it was read</h2><p class="small quiet">Change anything that's in the wrong place. Only ticked lines are searched.</p></div></div>
+  <div class="scroll"><table class="table rows"><thead><tr><th><input type="checkbox" id="all" aria-label="Tick every line"></th>${FIELDS.map(([, l]) => `<th>${l}</th>`).join("")}<th>What will happen</th></tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}"><td><input type="checkbox" aria-label="Search line ${r.line}"></td>${FIELDS.map(([k, l]) => `<td data-l="${l}"><input data-k="${k}" value="${esc(r[k])}" aria-label="${l}, line ${r.line}"></td>`).join("")}<td class="say"></td></tr>`).join("")}</tbody></table></div>
+  <form id="run" class="sheet stack gap"><div class="pair"><label>Name of this list<input name="title" maxlength="80" value="${esc(name || `List of ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" })}`)}"></label>${channelPicker()}</div>
+  <fieldset class="how-far"><legend>How far should it go?</legend><label class="tick"><input type="radio" name="far" value="all" checked><span>Research everyone and write a draft <span class="quiet">if there is a good reason</span></span></label><label class="tick"><input type="radio" name="far" value="person"><span>Only check that they're the right people <span class="quiet">so you can choose who gets a message</span></span></label></fieldset>
+  <p id="count"></p><button class="btn main" id="begin"></button></form>`;
+  const paint = () => {
+    box.querySelectorAll("tr[data-i]").forEach((tr) => { const r = rows[tr.dataset.i], c = $("[type=checkbox]", tr); c.checked = !!r.on; c.disabled = r.state === "bad"; tr.className = r.on ? "" : "off"; const say = $(".say", tr); say.className = `say ${r.state}`; say.textContent = r.why || (r.case ? "Ready. Uses saved pages." : "Ready"); });
+    const on = rows.filter((r) => r.on).length, n = live(), bad = rows.filter((r) => r.state === "bad").length, open = rows.filter((r) => r.state !== "bad").length, over = n > left;
+    $("#all").checked = on > 0 && on === open; $("#all").indeterminate = on > 0 && on < open;
+    $("#count").className = over ? "problem" : "small quiet";
+    $("#count").textContent = over ? `That's ${n} live searches, and ${left} ${left === 1 ? "is" : "are"} left for today. Untick ${n - left}.` : `${n ? `Uses ${n} of the ${left} live searches left for today.` : on ? "Uses no live searches." : left ? "Tick at least one line." : "Today's live searches are used up. Come back tomorrow, or use the sample list."}${bad ? ` ${plural(bad, "line")} can't be searched yet.` : ""}`;
+    $("#begin").textContent = on ? `Search ${plural(on, "prospect")}` : "Search"; $("#begin").disabled = !on || over;
+  };
+  paint();
+  const send = () => rows.map(({ line, name, role, company, website, note, linkedin, case: c }) => ({ line, name, role, company, website, note, case: c }));
+  box.querySelectorAll("tr[data-i]").forEach((tr) => {
+    const r = () => rows[tr.dataset.i];
+    $("[type=checkbox]", tr).onchange = (e) => { r().on = e.target.checked; paint(); };
+    tr.querySelectorAll("[data-k]").forEach((inp) => inp.onchange = attempt(async () => {
+      r()[inp.dataset.k] = inp.value; r().on = undefined; const mine = ++asked;
+      const back = await api("/api/bulk/check", "POST", { rows: send() });
+      if (mine !== asked) return;  // A newer change is on its way.
+      const was = rows; left = back.left; rows = back.rows.map((x, i) => ({ ...x, on: was[i].on })); tick(); paint();
+      tr.querySelectorAll("[data-k]").forEach((x) => { if (x !== document.activeElement) x.value = r()[x.dataset.k]; });
+    }));
+  });
+  $("#all").onchange = (e) => { rows.forEach((r) => { r.on = e.target.checked && r.state !== "bad"; }); paint(); };
+  $("#run").onsubmit = attempt(async (e) => {
+    const f = e.target, keep = new Set(rows.flatMap((r, i) => (r.on ? [i] : [])));
+    const made = await api("/api/bulk", "POST", { rows: send().filter((_, i) => keep.has(i)), channel: f.channel.value, title: f.title.value, only_person: f.far.value === "person" });
+    if (made.skipped.length) toast(`${plural(made.skipped.length, "line")} left out: ${made.skipped[0].why}`);
+    go(`/bulk/${made.id}`);
+  });
+  box.scrollIntoView({ block: "start" });
+}
+
+const GROUPS = { all: ["All"], todo: ["Needs you", ...WAITS], approved: ["Approved", "approved"], none: ["No message", "held", "stopped", "rejected"], open: ["Not finished", "queued", "working", "paused"], failed: ["Failed", "failed"] };
+async function bulkList(id) {
+  current = `bulk/${id}`; let last = "", show = "all";
+  const post = async (what, say) => { const { changed } = await api(`/api/bulk/${id}/${what}`, "POST"); toast(say(changed)); pump(); last = ""; await tick(); };
+  const tick = async () => {
+    clearTimeout(timer);
+    let b;
+    try { b = await api(`/api/bulk/${id}`); } catch (x) { if (last) { timer = setTimeout(tick, 4000); return; } throw x; }
+    if (current !== `bulk/${id}`) return;
+    const now = JSON.stringify(b) + show;
+    if (now !== last) { draw(b); last = now; }
+    if (b.runs.some((r) => ["queued", "working"].includes(r.status))) timer = setTimeout(tick, 1800);
+  };
+  const draw = (b) => {
+    title(b.title);
+    const n = (...st) => b.runs.filter((r) => st.includes(r.status)).length, total = b.runs.length, open = n("queued", "working", "paused"), done = total - open, waits = n(...WAITS);
+    const focus = document.activeElement?.dataset?.f;
+    const parts = [["ready", n("ready", "approved", "found")], ["ask", n("question")], ["none", n("held", "stopped", "rejected")], ["fail", n("failed")]];
+    main.innerHTML = `<p class="small"><a href="/bulk" data-go>All lists</a></p><div class="head"><div><h1>${esc(b.title)}</h1><p class="quiet" role="status">${open ? `${done} of ${total} done${n("working") ? `, working on ${n("working")}` : ""}${n("paused") ? `, ${n("paused")} paused` : ""}` : `All ${total} done`}</p></div>
+    <div class="row">${waits ? `<button class="btn main" data-f="next">Review the next one</button>` : ""}${n("queued") ? '<button class="btn" data-f="pause">Pause the rest</button>' : ""}${n("paused") ? '<button class="btn" data-f="carry">Carry on</button>' : ""}${n("failed") ? `<button class="btn" data-f="retry">Try ${n("failed")} failed again</button>` : ""}${n("found") && !n("queued") ? `<button class="btn" data-f="write">Research and write to ${n("found") === 1 ? "the one" : `all ${n("found")}`} confirmed</button>` : ""}<a class="btn" href="/api/bulk/${id}/results.csv" download>Download results</a></div></div>
+    <div class="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}">${parts.map(([k, v]) => (v ? `<i class="${k}" data-w="${(v / total) * 100}"></i>` : "")).join("")}</div>
+    ${open && boot.held ? '<p class="small quiet">Keep this tab open while it works. You can move to other pages of the app. If you close it, the list carries on when you come back.</p>' : ""}
+    <div class="facts"><div><b>${n("ready", "approved")}</b>${n("ready", "approved") === 1 ? "draft" : "drafts"} written, ${n("approved")} approved</div><div><b>${n("question")}</b>${n("question") === 1 ? "needs" : "need"} your answer first</div><div><b>${n("held", "stopped", "rejected")}</b>got no message, on purpose</div>${n("found") ? `<div><b>${n("found")}</b>confirmed, not researched yet</div>` : ""}${n("failed") ? `<div><b>${n("failed")}</b>failed and can be tried again</div>` : ""}</div>
+    <div class="tabs">${Object.entries(GROUPS).filter(([k, [, ...st]]) => k === "all" || k === show || n(...st)).map(([k, [l, ...st]]) => `<button aria-selected="${k === show}" data-f="g-${k}" data-g="${k}">${l} ${k === "all" ? total : n(...st)}</button>`).join("")}</div>
+    <div class="scroll"><table class="table"><thead><tr><th>Prospect</th><th>Status</th><th class="opt">What happened</th><th class="opt">Reason to write</th><th class="opt">Time</th></tr></thead><tbody>${b.runs.filter((r) => show === "all" || GROUPS[show].includes(r.status)).map((r) => `<tr><td><a href="/runs/${r.id}" data-go data-f="${r.id}"><b>${esc(r.name)}</b></a><br><span class="small quiet">${esc([r.role, r.company].filter(Boolean).join(", "))}${r.mode === "saved" ? " (example)" : ""}</span></td><td><span class="state ${r.status}">${STATE[r.status]}</span></td><td class="opt">${esc(r.headline)}</td><td class="opt">${r.hook ? `${esc(r.hook.text)} <span class="quiet nowrap">${r.hook.points} points</span>` : ""}</td><td class="opt nowrap">${r.seconds ? `${Math.round(r.seconds)} s` : ""}</td></tr>`).join("") || '<tr><td colspan="5">Nothing in this group.</td></tr>'}</tbody></table></div>`;
+    main.querySelectorAll("[data-w]").forEach((i) => { i.style.width = `${i.dataset.w}%`; });
+    main.querySelectorAll("[data-g]").forEach((x) => x.onclick = () => { show = x.dataset.g; draw(b); });
+    const on = (f, fn) => { const el = main.querySelector(`[data-f="${f}"]`); if (el) el.onclick = attempt(fn); };
+    on("next", async () => go(`/runs/${nextWaiting(b.runs).id}`));
+    on("pause", () => post("pause", (k) => `${plural(k, "prospect")} paused. The ones already running finish.`));
+    on("carry", () => post("carry", (k) => `Carrying on with ${k}.`));
+    on("retry", () => post("retry", (k) => `Trying ${k} again.`));
+    on("write", () => post("write", (k) => `Looking for a reason to write to ${k}.`));
+    if (focus) main.querySelector(`[data-f="${focus}"]`)?.focus({ preventScroll: true });
+  };
+  await tick();
 }
 
 // Do not contact ---------------------------------------------------------------------------

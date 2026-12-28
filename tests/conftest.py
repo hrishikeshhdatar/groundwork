@@ -84,6 +84,10 @@ def settle(web, rid, most=400):
 
 @pytest.fixture(autouse=True)
 def rested():
+    import asyncio
+
+    from app import engine
+    engine._slots = asyncio.Semaphore(3)  # Each test has its own event loop.
     llm._resting.clear()
     yield
     llm._resting.clear()

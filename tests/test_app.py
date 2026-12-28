@@ -54,12 +54,6 @@ def test_the_form_says_what_is_missing(web, p, part):
     assert r.status_code == 422 and part in r.json()["detail"]
 
 
-def test_csv(web, world):
-    world["ai"]["IdentityRead"] = [{"claims": []}]
-    r = web.post("/api/runs/csv", json={"text": "Name,Title,Company,Website\nJo Park,CMO,Acme,acme.com\nJo Park,CMO,Acme,acme.com\nNo Site,CEO,Beta,\n"}).json()
-    assert len(r["started"]) == 2 and len(r["skipped"]) == 1  # A missing website is fine now. A repeat isn't.
-
-
 def test_daily_limit(web, world, monkeypatch):
     monkeypatch.setattr(config, "DAILY_LIVE_RUNS", 0)
     r = web.post("/api/runs", json={"prospect": {"name": "Jo Park", "website": "acme.com"}})

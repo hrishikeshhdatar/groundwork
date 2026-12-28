@@ -84,6 +84,21 @@ def runs(desk: str, most: int = 300) -> list[dict]:
     return [json.loads(r[0]) for r in q("SELECT data FROM runs WHERE desk=? ORDER BY created DESC LIMIT ?", desk, most)]
 
 
+def runs_in(desk: str, batch: str) -> list[dict]:
+    """The runs of one list, in the order of the list."""
+    return [json.loads(r[0]) for r in q("SELECT data FROM runs WHERE desk=? AND data LIKE ? ORDER BY created", desk, f'%"batch": {{"id": "{batch}"%')]
+
+
+def open_ids(desk: str) -> list[str]:
+    return [r[0] for r in q("SELECT id FROM runs WHERE desk=? AND status IN ('queued','working') ORDER BY created", desk)]
+
+
+def move(run: dict, before: str, **changes) -> bool:
+    """Changes a run only if nobody else has moved it on in the meantime."""
+    run.update(changes)
+    return bool(q("UPDATE runs SET status=?, data=? WHERE id=? AND status=? RETURNING id", run["status"], json.dumps(run), run["id"], before))
+
+
 def claim(rid: str, stale: float) -> bool:
     """True for exactly one caller, whichever server it's on. A claim left by a server that died runs out."""
     q("DELETE FROM claims WHERE id=? AND at<?", rid, time.time() - stale)

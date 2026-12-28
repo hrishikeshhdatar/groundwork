@@ -6,7 +6,7 @@
 - Run each example below once. Read the drafts, because a live AI words them differently each time.
 - Pick two live prospects you have already tried that day.
 - A new browser starts with an empty dashboard. Press "Fill it with the examples" first.
-- The live limit is 15 runs per browser and 30 in all per day, to protect the free search credits. Don't use them up on the day itself.
+- The live limit is 20 runs per browser and 30 in all per day, to protect the free search credits. Don't use them up on the day itself.
 - Use your own voice. The brief asks for no AI voice, no slides and at most 5 minutes.
 
 ## The video, 4 minutes 30
@@ -24,7 +24,7 @@
 
 **3:35, a live prospect.** Type one in. If it asks you or writes nothing, that's a good result. Say so.
 
-**4:10, dashboard and close.** "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
+**4:10, bulk search and close.** Open Bulk search, press "Use the sample list". "Any format works. It catches the opt-out and the repeat before spending anything." Then show a finished list. "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
 
 ## In the interview, in this order
 

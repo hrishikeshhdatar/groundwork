@@ -39,8 +39,8 @@ DATABASE_URL = env("DATABASE_URL") or env("POSTGRES_URL")
 SQLITE_PATH = env("SQLITE_PATH", "/tmp/groundwork.db" if ON_VERCEL else str(ROOT / "data" / "groundwork.db"))
 CONTACT = env("CONTACT_EMAIL", "")  # The SEC asks automated readers to say who they are.
 DAILY_LIVE_RUNS = int(env("DAILY_LIVE_RUNS", "30"))
-DESK_LIVE_RUNS = int(env("DESK_LIVE_RUNS", "15"))
-CSV_MAX = int(env("CSV_MAX", "10"))
+DESK_LIVE_RUNS = int(env("DESK_LIVE_RUNS", "20"))
+BULK_LINES = int(env("BULK_LINES", "200"))
 SECURE_COOKIE = env("SECURE_COOKIE", "1" if ON_VERCEL else "0") == "1"
 
 HAS_AI = bool(GEMINI_KEY or (OPENAI_KEY and OPENAI_MODEL))

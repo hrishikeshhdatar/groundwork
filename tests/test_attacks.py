@@ -260,9 +260,8 @@ def test_an_old_draft_has_to_be_checked_again(web, world):
                                    "First Name,Last Name,Job Title,Company Name,Email\nJo,Park,CMO,Acme,jo@acme.com", "\ufeffFull Name,Title,Company,Website\nJo Park,CMO,Acme,https://www.acme.com/?utm=x"])
 def test_lists_from_other_tools(web, world, sheet):
     set_up(world)
-    r = web.post("/api/runs/csv", json={"text": sheet}).json()
-    assert len(r["started"]) == 1, r
-    assert settle(web, r["started"][0])["person"]["name"] == "Jo Park"
+    rows = web.post("/api/bulk/check", json={"text": sheet}).json()["rows"]
+    assert [(r["name"], r["role"], r["company"], r["website"], r["state"]) for r in rows] == [("Jo Park", "CMO", "Acme", rows[0]["website"], "ok")] and rows[0]["website"].endswith("acme.com")
 
 
 @pytest.mark.parametrize("site", ["linkedin.com/in/jopark", "https://www.instagram.com/acme", "jo@gmail.com"])

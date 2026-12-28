@@ -97,7 +97,7 @@ def note(run: dict, who: str, what: str) -> None:
 async def _work(desk: str, rid: str) -> None:
     async with _slots:
         run = db.get_run(desk, rid)
-        if not run:
+        if not run or run["status"] not in ("queued", "working"):  # Deleted, or paused while it waited for its turn.
             return
         run["status"] = "working"
         begun = time.time()
@@ -229,6 +229,8 @@ async def _person(desk, run, say, brain):
             d.update(verdict="vouched", title=f"{p['name']}, confirmed by you")
         finish(run, "person", d["title"])
         run["next"] = "research"
+        if run.get("only_person") and not run["vouched"]:
+            run.update(status="found", headline=d["title"])
     else:
         state = "stopped" if d["verdict"] in ("conflict", "stop") else "ask"
         run.update(status="stopped" if d["verdict"] == "stop" else "question", headline=d["title"], question={"kind": d["verdict"], "title": d["title"], "text": d["text"], "options": d["options"] if d["verdict"] != "stop" else []})
