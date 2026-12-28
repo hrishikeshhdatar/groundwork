@@ -78,7 +78,7 @@ The tests use a made-up internet and a scripted AI, so they need no keys. They d
 - LinkedIn's terms forbid automated reading, so the rep pastes what they see there.
 - Only working life counts. A private reason for leaving a job is never shown.
 - The points are a judgement, not a measurement. They can be changed on the "What you sell" page.
-- Loopback, the sample product, is made up, and so are five of the eight examples. They're marked.
+- Loopback, Shortlane and Tallywright, the ready-made sellers, are made up, and so are six of the nine examples. They're marked.
 
 ## What it can't do
 

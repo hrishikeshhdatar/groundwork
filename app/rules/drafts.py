@@ -119,8 +119,13 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
 
     # 4. Starts with them
     first = norm(sentences[0]["text"]) if sentences else ""
-    starts_us = re.match(r"(?:i|we|my|our|i'm|we're|at " + re.escape(norm(ctx["seller"])) + r")\b", first)
+    starts_us = re.match(r"(?:i|we|my|our|i'm|we're" + (r"|at " + re.escape(norm(ctx["seller"])) if ctx["seller"] else "") + r")\b", first)
     add("them_first", "Opens with them, not with us", "It starts by talking about us." if starts_us and channel != "call" else None)
+
+    # 4b. Without a seller, anything about “us” would be invented
+    if ctx.get("no_seller"):
+        us = next((s["text"] for s in sentences if re.search(r"\b(?:we|our|ours|us)\b", re.sub(r"[“\"][^”\"]*[”\"]|\bU\.?S\.?\b|\bUS\b", " ", s["text"]), re.I)), None)
+        add("no_pitch", "Says nothing about a product", f"“{us}” talks about us, and you haven't said what you sell." if us and not ctx.get("vouched") else None)
 
     # 5. Length
     n = len(body.split())

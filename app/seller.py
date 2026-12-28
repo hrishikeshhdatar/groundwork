@@ -1,4 +1,4 @@
-"""What the rep sells. The default is a made-up product, so no claim about a real one is implied."""
+"""What the rep sells. The ready-made sellers are made up, so no claim about a real product is implied."""
 import copy
 import re
 
@@ -25,9 +25,68 @@ DEFAULT = {
     "sample": True,
 }
 
+HIRING = {
+    "company": "Shortlane",
+    "sender": "Aarav",
+    "one_line": "Shortlane reads every application for a job and gives the hiring manager a ranked shortlist, with the reason for each place on it.",
+    "problems": [
+        {"id": "many_roles", "name": "Filling many roles at once", "functions": ["people", "support", "operations", "sales", "engineering", "retail", "clinical", "academics"],
+         "signals": ["new office", "open roles", "hiring", "recruiting", "headcount", "growing team", "new site", "expanding the team", "join our team", "new hires"]},
+        {"id": "screening", "name": "Reading piles of applications that don't fit", "functions": ["people"],
+         "signals": ["applications", "applicants", "candidates", "screening", "interviews", "time to hire", "talent acquisition", "shortlist"]},
+        {"id": "early_leavers", "name": "New people leaving soon after they start", "functions": ["people", "support", "operations", "retail"],
+         "signals": ["turnover", "attrition", "retention", "onboarding", "wrong hire", "skills gap"]},
+    ],
+}
+FINANCE = {
+    "company": "Tallywright",
+    "sender": "Aarav",
+    "one_line": "Tallywright compares invoices, payments and contracts, and shows the finance team what doesn't add up.",
+    "problems": [
+        {"id": "month_end", "name": "Closing the books late every month", "functions": ["finance"],
+         "signals": ["month end", "month-end", "financial close", "reconciliation", "audit", "reporting deadline", "restatement", "accounting system"]},
+        {"id": "new_entity", "name": "Keeping the books straight after buying or opening a company", "functions": ["finance", "operations", "legal"],
+         "signals": ["acquisition", "acquired", "new entity", "new market", "subsidiary", "merger", "IPO", "new country"]},
+        {"id": "invoices", "name": "Chasing invoices and approvals by hand", "functions": ["finance", "operations"],
+         "signals": ["invoices", "accounts payable", "accounts receivable", "approvals", "spreadsheets", "purchase orders", "supplier payments", "expenses"]},
+    ],
+}
+SKIPPED = {"company": "", "sender": "", "one_line": "", "problems": []}
+READY = {"loopback": ("Feedback", DEFAULT), "hiring": ("Hiring", HIRING), "finance": ("Finance", FINANCE)}
+
 
 def default() -> dict:
     return copy.deepcopy(DEFAULT)
+
+
+def ready(sid: str) -> dict:
+    """One of the made-up sellers, or nobody if the rep skipped the question."""
+    s = copy.deepcopy(SKIPPED if sid == "none" else READY[sid][1])
+    return {"proofs": [], "never_say": [], "weights": copy.deepcopy(DEFAULT_WEIGHTS), "sample": sid != "none", **s, "id": sid}
+
+
+def opened(saved: dict | None) -> dict:
+    """What a desk has stored: its own seller, and which one is chosen. Desks from before there was a choice stored only their own."""
+    if not saved:
+        return {"pick": "loopback", "own": None}
+    if "pick" in saved:
+        return saved
+    return {"pick": "loopback", "own": None} if saved.get("sample") else {"pick": "own", "own": saved}
+
+
+def chosen(saved: dict | None, sid: str = "") -> dict | None:
+    """None if that seller doesn't exist, or their own isn't described yet."""
+    desk = opened(saved)
+    sid = sid or desk["pick"]
+    if sid == "own":
+        return {**copy.deepcopy(desk["own"]), "id": "own"} if desk["own"] else None
+    return ready(sid) if sid == "none" or sid in READY else None
+
+
+def listed(saved: dict | None) -> list[dict]:
+    own = opened(saved)["own"]
+    show = lambda sid, kind, s: {"id": sid, "kind": kind, "company": s["company"], "one_line": s["one_line"], "problems": [p["name"] for p in s["problems"]]}
+    return [show(k, kind, s) for k, (kind, s) in READY.items()] + ([show("own", "Yours", own)] if own else [])
 
 
 def clean(raw: dict) -> dict:

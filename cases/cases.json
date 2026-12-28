@@ -1076,5 +1076,221 @@
     ]
    }
   }
+ },
+ {
+  "id": "other_seller",
+  "order": 9,
+  "made_up": true,
+  "situation": "Same person, another seller",
+  "expect": "Selling a hiring tool, it picks her new office, not the job ad it uses for Loopback",
+  "prospect": {
+   "name": "Meera Nair",
+   "role": "Head of Customer Support",
+   "company": "Larkfield Pay",
+   "website": "larkfieldpay.example",
+   "note": ""
+  },
+  "team": {
+   "html": "<html><head><title>About Larkfield Pay</title></head><body><h1>The people behind Larkfield Pay</h1><h3>Oskar Lind</h3><p>Chief Executive Officer</p><h3>Hana Sato</h3><p>Chief Technology Officer</p><h3>Ravi Menon</h3><p>Chief Financial Officer</p></body></html>",
+   "url": "https://larkfieldpay.example/about"
+  },
+  "identity_docs": [
+   {
+    "key": "P1",
+    "kind": "article",
+    "url": "https://supportsummit.example/speakers",
+    "title": "Support Summit speakers",
+    "publisher": "Support Summit",
+    "days_ago": 60,
+    "text": "On the panel: Meera Nair, Head of Customer Support, Larkfield Pay"
+   },
+   {
+    "key": "P2",
+    "kind": "article",
+    "url": "https://paynews.example/larkfield-lisbon",
+    "title": "Larkfield Pay opens in Lisbon",
+    "publisher": "Pay News",
+    "days_ago": 95,
+    "text": "Meera Nair, who is Head of Customer Support at Larkfield Pay, will run the new office during its first months."
+   }
+  ],
+  "docs": [
+   {
+    "key": "D1",
+    "kind": "article",
+    "url": "https://paynews.example/larkfield-round",
+    "title": "Larkfield Pay raises a new round",
+    "publisher": "Pay News",
+    "days_ago": 45,
+    "text": "Larkfield Pay has raised 40 million euros to expand its card business in southern Europe."
+   }
+  ],
+  "board": "greenhouse",
+  "jobs": [
+   {
+    "title": "Support Insights Lead",
+    "team": "Customer Support",
+    "place": "Lisbon",
+    "days_ago": 9,
+    "url": "https://larkfieldpay.example/jobs/1",
+    "text": "You will build the first view of our contact reasons. Today we answer thousands of support tickets a month and can't say which recurring issues cause them. You will work with product to fix the top five."
+   },
+   {
+    "title": "Customer Support Specialist, Portuguese",
+    "team": "Customer Support",
+    "place": "Lisbon",
+    "days_ago": 21,
+    "url": "https://larkfieldpay.example/jobs/2",
+    "text": "You will help merchants by chat and email."
+   },
+   {
+    "title": "Customer Support Specialist, Spanish",
+    "team": "Customer Support",
+    "place": "Lisbon",
+    "days_ago": 21,
+    "url": "https://larkfieldpay.example/jobs/3",
+    "text": "You will help merchants by chat and email."
+   },
+   {
+    "title": "Support Team Manager",
+    "team": "Customer Support",
+    "place": "Tallinn",
+    "days_ago": 410,
+    "url": "https://larkfieldpay.example/jobs/4",
+    "text": "You will lead a team of eight."
+   },
+   {
+    "title": "Backend Engineer",
+    "team": "Engineering",
+    "place": "Tallinn",
+    "days_ago": 14,
+    "url": "https://larkfieldpay.example/jobs/5",
+    "text": "You will build card processing."
+   }
+  ],
+  "ai": {
+   "identity": {
+    "claims": [
+     {
+      "doc": "P1",
+      "status": "works_there",
+      "role": "Head of Customer Support",
+      "quote": "Meera Nair, Head of Customer Support, Larkfield Pay"
+     },
+     {
+      "doc": "P2",
+      "status": "works_there",
+      "role": "Head of Customer Support",
+      "quote": "Meera Nair, who is Head of Customer Support at Larkfield Pay"
+     }
+    ]
+   },
+   "research": {
+    "findings": [
+     {
+      "doc": "D1",
+      "quote": "Larkfield Pay has raised 40 million euros to expand its card business in southern Europe",
+      "kind": "their_company",
+      "headline": "Raised 40 million euros",
+      "functions": [
+       "finance"
+      ],
+      "problem_id": "none",
+      "why": "Everybody will mention this one"
+     },
+     {
+      "doc": "P2",
+      "quote": "Meera Nair, who is Head of Customer Support at Larkfield Pay, will run the new office during its first months",
+      "kind": "their_action",
+      "headline": "Runs the new Lisbon office",
+      "functions": [
+       "support"
+      ],
+      "problem_id": "many_roles",
+      "problem_words": "the new office",
+      "why": "They have to staff an office while the support work goes on"
+     },
+     {
+      "doc": "J1",
+      "quote": "Today we answer thousands of support tickets a month and can't say which recurring issues cause them",
+      "kind": "their_team",
+      "headline": "Hiring someone to find out what causes the tickets",
+      "functions": [
+       "support"
+      ],
+      "problem_id": "none",
+      "why": "About tickets, not about hiring"
+     }
+    ]
+   },
+   "draft:email": {
+    "subject": "the first months in the new office",
+    "sentences": [
+     {
+      "text": "You are running the new Larkfield Pay office during its first months, on top of leading customer support.",
+      "source": "HOOK"
+     },
+     {
+      "text": "My guess is that reading applications ends up squeezed between tickets, usually late in the day.",
+      "source": null
+     },
+     {
+      "text": "Shortlane reads every application and gives you a ranked shortlist, with the reason for each place on it.",
+      "source": "S1"
+     },
+     {
+      "text": "Are you filling the new office with new people, or moving some of the current team there?",
+      "source": null
+     }
+    ]
+   },
+   "draft:li_note": {
+    "sentences": [
+     {
+      "text": "You are running the new Larkfield Pay office during its first months. I work on hiring for new teams and would like to follow how it goes.",
+      "source": "HOOK"
+     }
+    ]
+   },
+   "draft:li_message": {
+    "sentences": [
+     {
+      "text": "You are running the new Larkfield Pay office during its first months, on top of leading customer support.",
+      "source": "HOOK"
+     },
+     {
+      "text": "Shortlane reads every application and gives you a ranked shortlist.",
+      "source": "S1"
+     },
+     {
+      "text": "Are you filling the office with new people, or moving some of the current team there?",
+      "source": null
+     }
+    ]
+   },
+   "draft:call": {
+    "sentences": [
+     {
+      "text": "Hi, this is Aarav from Shortlane.",
+      "source": "S1"
+     },
+     {
+      "text": "You are running the new Larkfield Pay office during its first months, on top of leading customer support.",
+      "source": "HOOK"
+     },
+     {
+      "text": "How are you finding the people for it?",
+      "source": null
+     }
+    ]
+   },
+   "cold": {
+    "could_go_to_anyone": false,
+    "reads_as": "homework",
+    "goes_too_far": null,
+    "fix": null
+   }
+  },
+  "seller": "hiring"
  }
 ]

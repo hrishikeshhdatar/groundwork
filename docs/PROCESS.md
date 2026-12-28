@@ -73,4 +73,8 @@ flowchart TD
 
 **Channel.** A strong personal hook gets an email. A team signal gets a short message. A thin hook gets a one-line note.
 
-**Bulk search spends nothing until you agree.** Each line is read, checked for repeats, opt-outs, customers and earlier drafts, and shown in a table you can correct. Then every ticked prospect goes through the same seven steps, three at a time. You can stop after "Right person?" to clean a list first. Nobody approves in bulk, because each message has to be read by a person.
+**What you sell comes first, and can be skipped.** It decides which news counts. Each run keeps its own copy, so changing it later can't mix two products in one message. Without a seller, fit isn't scored and the message mentions no product.
+
+**Tables are read by code, running text by the AI.** A PDF, Word, Excel or text file becomes tables and lines. Code maps the columns. The AI only reads sentences, and code drops every name it can't find in the text again. The file itself isn't stored.
+
+**A list spends nothing until you agree.** Each line is read, checked for repeats, opt-outs, customers and earlier drafts, and shown in a table you can correct. Then every ticked prospect goes through the same seven steps, three at a time. You can stop after "Right person?" to clean a list first. Nobody approves in bulk, because each message has to be read by a person.

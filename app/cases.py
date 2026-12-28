@@ -5,7 +5,7 @@ import json
 from datetime import date
 
 from . import config
-from .rules import dates
+from .rules import dates, names
 from .sources import page as pages
 
 CASES = {c["id"]: c for c in json.loads((config.ROOT / "cases" / "cases.json").read_text())}
@@ -17,7 +17,13 @@ def get(cid: str) -> dict | None:
 
 
 def listed() -> list[dict]:
-    return [{k: c.get(k) for k in ("id", "situation", "expect", "made_up", "prospect", "saved_on")} for c in sorted(CASES.values(), key=lambda c: c["order"])]
+    return [{k: c.get(k) for k in ("id", "situation", "expect", "made_up", "prospect", "saved_on", "seller")} for c in sorted(CASES.values(), key=lambda c: c["order"])]
+
+
+def for_seller(name: str, company: str, sid: str) -> dict | None:
+    """The saved example for this person, written for this seller if there is one."""
+    same = [c for c in CASES.values() if names.same_name(c["prospect"]["name"], name) and names.same_company(c["prospect"]["company"], company)]
+    return next((c for c in same if c.get("seller", "loopback") == sid), same[0] if same else None)
 
 
 def _dated(items: list[dict]) -> list[dict]:

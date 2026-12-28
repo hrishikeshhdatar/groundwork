@@ -40,6 +40,8 @@ Rules
 
 
 def system(seller: dict) -> str:
+    if not seller["problems"]:
+        return SYSTEM.format(one_line="Not given. The rep hasn't said yet, so only judge if it matters to this person.", problems="Not given. Always answer none for the problem.")
     probs = "\n".join(f"- {p['id']}: {p['name']}. Signs: {', '.join(p['signals'][:10])}" for p in seller["problems"])
     return SYSTEM.format(one_line=seller["one_line"], problems=probs)
 
@@ -215,6 +217,8 @@ def relevance(f: dict, kind: str, person: dict) -> tuple[str, str]:
 
 
 def fit(f: dict, seller: dict) -> tuple[str, str, dict | None]:
+    if not seller["problems"]:
+        return "open", "You skipped what you sell, so this isn't judged", None
     p = next((p for p in seller["problems"] if p["id"] == f["problem_id"]), None)
     if not p:
         return "none", "It doesn't lead to anything you sell", None
@@ -259,7 +263,7 @@ def judge(findings: list[dict], docs: dict[str, dict], person: dict, seller: dic
              "A story from years ago" if f["years_ago"] else f"Too old: the limit for this kind is {MAX_AGE[kind] // 30} months"),
             ("decent", "Fine to mention to a stranger", not bad, f"Never a reason to write: {sensitive.label(bad) if bad else ''}"),
             ("role", rel_why, rel != "none", rel_why),
-            ("fit", fit_why, how != "none", fit_why),
+            *([("fit", fit_why, how != "none", fit_why)] if how != "open" else []),
         ]
         pts = points(kind, rel, how, days, seller["weights"])
         failed = next(({"gate": g, "why": why} for g, _, ok, why in gates if not ok), None)

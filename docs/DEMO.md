@@ -24,7 +24,7 @@
 
 **3:35, a live prospect.** Type one in. If it asks you or writes nothing, that's a good result. Say so.
 
-**4:10, bulk search and close.** Open Bulk search, press "Use the sample list". "Any format works. It catches the opt-out and the repeat before spending anything." Then show a finished list. "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
+**4:10, bulk search and close.** On Find prospects, choose "Several people, a list or a file", then the PDF sample. "Paste text, or add a PDF, Word or Excel file. It catches the opt-out and the repeat before spending anything." Then show a finished list. "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
 
 ## In the interview, in this order
 
@@ -63,3 +63,11 @@ If the internet fails, the examples still work.
 
 - The sender's name and the product, on "What you sell". The defaults live in `app/seller.py`.
 - The points, if you disagree with them.
+
+## If you have 30 seconds left
+
+Open "Someone with no public profile", which sells Loopback and uses a job ad. At the bottom, press "Shortlane, hiring". The same person now gets a message about her new office. "What you sell decides what counts as a reason, so the app isn't filling in a template."
+
+**Why is the seller the first question, and why can you skip it?** Every reason is judged against what you sell, so it has to come first. A sample is already chosen, so nobody is held up. If you skip it, the message mentions no product, because anything it said would be made up.
+
+**How do you know a file was read correctly?** Tables are read by code, column by column. Running text is read by the AI, and code then finds every name, title and company in the text again. What isn't there is dropped. You see the list, and where each line came from, before anything is searched. A scanned PDF is refused with a reason, not guessed.

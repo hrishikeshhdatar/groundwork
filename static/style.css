@@ -117,3 +117,16 @@ textarea.tall { min-height: 13.5rem; } form.over { outline: 3px dashed var(--ink
 .progress { display: flex; height: .8rem; background: #d5e0dd; border-radius: 3px; overflow: hidden; margin-bottom: .6rem; } .progress i { display: block; transition: width .3s; } .progress .ready { background: var(--ink); } .progress .ask { background: var(--marker); } .progress .none { background: #8ba19b; } .progress .fail { background: var(--fail); }
 .state.found { background: var(--marker); padding: .1rem .45rem; border-radius: 3px; } .fromlist { justify-content: space-between; } h1 + .lede + form { max-width: none; }
 @media (max-width: 46rem) { .rows thead th:not(:first-child) { display: none; } .rows tr { display: grid; grid-template-columns: 2rem 1fr; padding: .6rem .5rem; border-top: 1px solid var(--line); } .rows tr td { border: 0; padding: .15rem .3rem; } .rows td:not(:first-child) { grid-column: 2; } .rows td:first-child { grid-row: 1; } .rows td[data-l] input:not([type=checkbox]) { border-color: var(--line); } }
+
+/* Choosing a seller and who to write to */
+.gap-s { margin-top: 1rem; }
+.sellers { border: 0; padding: 0; margin: 0; min-width: 0; } .sellers legend, .step2 h2 { font-size: 1.35rem; font-weight: 700; padding: 0; } .step2 .head { margin-bottom: .8rem; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: .6rem; margin-top: 1rem; }
+.option { display: flex; gap: .6rem; padding: .75rem .85rem; border: 1.5px solid #8ba19b; border-radius: 4px; cursor: pointer; font-weight: 400; line-height: 1.35; } .option:hover { background: #f3f7f6; } .option b { display: block; font-weight: 650; }
+.option:has(:checked) { border-color: var(--ink); background: var(--marker-soft); box-shadow: inset 0 0 0 1px var(--ink); } .option:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; } .option input:focus-visible { outline: none; box-shadow: none; }
+.chosen-seller { margin-top: 1rem; max-width: 78ch; } .describe { margin-top: 1.1rem; max-width: 44rem; } .describe .short { max-width: 20rem; }
+.switch { display: inline-flex; flex-wrap: wrap; border: 1.5px solid var(--ink); border-radius: 4px; overflow: hidden; margin-bottom: 1.2rem; } .switch button { border: 0; background: transparent; padding: .55rem 1.1rem; min-height: 2.75rem; font-weight: 650; cursor: pointer; } .switch button[aria-pressed=true] { background: var(--ink); color: #fff; } .switch button:focus-visible { outline-offset: -5px; outline-color: var(--marker); }
+.step2 .start form { margin-top: 0; } #sheet .tip { margin-bottom: .8rem; } .maybe ul { margin-top: .4rem; } .maybe li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; } .maybe .btn { min-height: 2.2rem; } #sheet > form { margin-top: 1rem; }
+.reading::before { content: ""; display: inline-block; width: .8rem; height: .8rem; margin-right: .6rem; border-radius: 50%; background: var(--marker); border: 2px solid var(--ink); animation: beat 1.1s infinite; }
+@media (max-width: 46rem) { .switch { display: grid; } }
+.rows .say .small { font-weight: 400; color: var(--quiet); } .samples button { border: 0; background: none; padding: .3rem 0; text-decoration: underline; font-weight: 600; cursor: pointer; }

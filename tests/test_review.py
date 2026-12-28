@@ -142,11 +142,11 @@ def test_how_people_really_type(typed, name, company, site, monkeypatch):
 
 
 def test_an_empty_dashboard_can_be_filled_once(web):
-    assert web.post("/api/runs/examples").json()["started"] == 8
+    assert web.post("/api/runs/examples").json()["started"] == 9
     runs = web.get("/api/runs").json()
-    assert len(runs) == 8
+    assert len(runs) == 9
     done = [settle(web, r["id"]) for r in runs]
-    assert sorted(r["status"] for r in done) == ["held", "question", "question", "ready", "ready", "ready", "ready", "stopped"] and all(r["ai"] != "live" for r in done)
+    assert sorted(r["status"] for r in done) == ["held", "question", "question", "ready", "ready", "ready", "ready", "ready", "stopped"] and all(r["ai"] != "live" for r in done)
     assert web.post("/api/runs/examples").status_code == 422
 
 

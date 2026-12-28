@@ -52,19 +52,19 @@ addEventListener("popstate", () => route());
 async function route() {
   clearTimeout(timer); current = null;
   const path = location.pathname;
-  document.querySelectorAll(".top nav a").forEach((a) => (a.getAttribute("href") === path || (path.startsWith("/bulk/") && a.getAttribute("href") === "/bulk")) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll(".top nav a").forEach((a) => (a.getAttribute("href") === path || (path.startsWith("/bulk") && a.getAttribute("href") === "/")) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   try {
     boot ||= await api("/api/boot");
     pump();
     const run = path.match(/^\/runs\/(\w+)$/);
     if (run) await runPage(run[1]);
-    else if (path === "/bulk") await bulkStart();
+    else if (path === "/bulk") { kept.set("mode", "many"); history.replaceState({}, "", "/"); await home(); }  // The old address of the list search.
     else if (path.startsWith("/bulk/")) await bulkList(path.slice(6));
     else if (path === "/dashboard") await dashboard();
     else if (path === "/do-not-contact") await contacts();
     else if (path === "/what-you-sell") sellerPage();
     else if (path === "/how-it-works") how();
-    else home();
+    else await home();
   } catch (x) { main.innerHTML = `<div class="sheet stack"><h1>This page can't be shown</h1><p>${esc(x.message)}</p><a class="btn" href="/" data-go>Start a new prospect</a></div>`; }
   const at = fresh && performance.getEntriesByType("navigation")[0]?.type === "reload" ? Number(sessionStorage.getItem(`at:${path}`)) || 0 : 0;
   fresh = false; scrollTo(0, at);
@@ -78,17 +78,61 @@ kept.tidy();
 function channelPicker(value = "auto") {
   return `<label>Kind of message<select name="channel"><option value="auto">Let the app suggest one</option>${Object.entries(boot.channels).filter(([k]) => k !== "followup").map(([k, v]) => `<option value="${k}"${k === value ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
 }
-function home() {
-  title("");
+// Step 1: what the rep sells. Step 2 starts with whatever is chosen here.
+const NONE = { id: "none", kind: "Skip this", company: "", one_line: "Only look for what's new with this person. The message then says nothing about a product.", problems: [] };
+const sellerCalled = (id) => (id === "none" ? "no product" : boot.sellers.find((s) => s.id === id)?.company || "");
+let describing = !!kept.get("describing");
+const describe = (v) => { describing = v; if (v) kept.set("describing", 1); else kept.drop("describing"); };
+const selling = () => { if (describing) throw new Error("Finish describing what you sell, or choose another option in step 1."); return boot.pick; };
+function sellerStep(box) {
+  const own = boot.sellers.find((s) => s.id === "own"), all = [...boot.sellers.filter((s) => s.id !== "own"), own || { id: "own", kind: "Your own", company: "", new: true }, NONE];
+  const on = describing ? "own" : boot.pick, now = all.find((s) => s.id === on);
+  const under = { own: own ? own.company : "Describe it in a sentence or two", none: "Decide later" };
+  box.innerHTML = `<fieldset class="sellers"><legend>1. What are you selling?</legend><p class="small quiet">It decides which news counts as a reason to write.</p><div class="options">${all.map((s) => `<label class="option"><input type="radio" name="seller" value="${s.id}" ${s.id === on ? "checked" : ""}><span><b>${esc(s.id === "own" ? "Your own" : s.kind)}</b><span class="small quiet">${under[s.id] ? esc(under[s.id]) : `${esc(s.company)}, made up`}</span></span></label>`).join("")}</div></fieldset>
+  ${describing ? `<form id="own" class="stack describe"><label>What do you sell, and who buys it?<textarea name="text" required minlength="30" placeholder="What it does, who it's for, and what they struggle with before they have it"></textarea></label><label class="short">Who signs the messages?<input name="sender" required maxlength="60" autocomplete="given-name" placeholder="Your first name"></label>
+    <div class="row"><button class="btn" ${boot.keys.ai ? "" : "disabled"}>Use this</button><a class="btn plain" href="/what-you-sell" data-go>Fill in every detail by hand</a></div>${boot.keys.ai ? "" : '<p class="small quiet">Reading a description needs an AI key on this server.</p>'}</form>`
+    : `<p class="chosen-seller">${esc(now.one_line)}${now.problems.length ? ` <span class="quiet">Looks for people with one of these problems: ${esc(now.problems.map((p) => p[0].toLowerCase() + p.slice(1)).join("; "))}.</span>` : ""}${on === "own" ? ' <a href="/what-you-sell" data-go>Change it</a>' : ""}</p>`}`;
+  box.querySelectorAll("[name=seller]").forEach((x) => x.onchange = attempt(async () => {
+    if (x.value === "own" && !own) { describe(true); sellerStep(box); $("#own textarea").focus(); return; }
+    try { Object.assign(boot, await api("/api/seller/pick", "POST", { value: x.value })); describe(false); } finally { sellerStep(box); }
+    $(`[value="${boot.pick}"]`, box)?.focus({ preventScroll: true });
+  }));
+  const f = $("#own");
+  if (f) {
+    keepForm(f, "own");
+    f.onsubmit = attempt(async () => {
+      const read = await api("/api/seller/read", "POST", { text: f.text.value });
+      await api("/api/seller", "PUT", { ...read, sender: f.sender.value });
+      kept.drop("own"); describe(false); Object.assign(boot, await api("/api/boot")); sellerStep(box); toast("Done. Check how it was read under “Change it”.");
+    });
+  }
+}
+
+async function home() {
+  title(""); current = "home";
+  if (describing && boot.seller) describe(false);
+  const { ai, search } = boot.keys;
+  if (sessionStorage.getItem("prefill")) kept.set("mode", "one");
+  main.innerHTML = `<h1>Find one good reason to write</h1>
+  <p class="lede">Groundwork checks that it's the right person, looks for a proven reason to write, and drafts a message around it. If there is no good reason, it says so.</p>
+  ${ai && search ? "" : `<p class="tip gap small">${!ai && !search ? "No AI or search key is set on this server, so live research is limited and no message can be written for people you type in." : !ai ? "No AI key is set on this server, so no message can be written for people you type in." : "No search key is set on this server, so live research covers podcasts, job boards and the company's own site only."} ${boot.hosted ? "To fix it, add the missing key in Vercel, under Settings, Environment Variables, and deploy again." : "To fix it, press Ctrl + C in Terminal, then run <b>bash start.sh keys</b>."} The examples work fully.</p>`}
+  <section id="step1" class="sheet gap"></section>
+  <section class="gap step2"><div class="head"><h2 id="whom">2. Who are you writing to?</h2></div><div class="switch" role="group" aria-labelledby="whom"><button data-mode="one">One person</button><button data-mode="many">Several people, a list or a file</button></div><div id="who"></div></section>`;
+  sellerStep($("#step1"));
+  const show = async (mode) => {
+    kept.set("mode", mode);
+    main.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+    if (mode === "many") await many(); else onePerson();
+  };
+  main.querySelectorAll("[data-mode]").forEach((b) => b.onclick = attempt(() => show(b.dataset.mode)));
+  await show(kept.get("mode") === "many" ? "many" : "one");
+}
+const chosenMode = (m) => current === "home" && $(`[data-mode="${m}"]`)?.getAttribute("aria-pressed") === "true";
+
+function onePerson() {
   const given = sessionStorage.getItem("prefill"), pre = JSON.parse(given || "{}"); sessionStorage.removeItem("prefill");
   if (given) kept.drop("one");
-  const { ai, search } = boot.keys;
-  main.innerHTML = `<div class="start">
-  <section>
-    <h1>Who are you writing to?</h1>
-    <p class="lede">Groundwork checks that it's the right person, looks for one proven reason to write, and drafts a message around it. If there is no good reason, it says so.</p>
-    ${ai && search ? "" : `<p class="tip gap small">${!ai && !search ? "No AI or search key is set on this server, so live research is limited and no message can be written for people you type in." : !ai ? "No AI key is set on this server, so no message can be written for people you type in." : "No search key is set on this server, so live research covers podcasts, job boards and the company's own site only."} ${boot.hosted ? "To fix it, add the missing key in Vercel, under Settings, Environment Variables, and deploy again." : "To fix it, press Ctrl + C in Terminal, then run <b>bash start.sh keys</b>."} The examples work fully.</p>`}
-    <form id="one" class="stack">
+  $("#who").innerHTML = `<div class="start"><form id="one" class="stack">
       <div class="pair"><label>Name <span class="quiet">or leave empty to see who fits</span><input name="name" autocomplete="off" value="${esc(pre.name)}" placeholder="First and last name"></label>
       <label>Job title <span class="quiet">as on your list</span><input name="role" autocomplete="off" value="${esc(pre.role)}"></label></div>
       <div class="pair"><label>Company <span class="quiet">if you know it</span><input name="company" autocomplete="off" value="${esc(pre.company)}"></label>
@@ -98,19 +142,17 @@ function home() {
       ${channelPicker()}
       <div class="row"><button class="btn main">Start research</button><button type="button" class="btn plain hide" id="clear">Clear the form</button></div>
     </form>
-    <p class="gap">Have more than one? <a href="/bulk" data-go>Search a whole list at once</a>.</p>
-  </section>
   <section aria-labelledby="ex">
-    <h2 id="ex">Try a situation</h2>
-    <p class="small quiet">Pages are saved, so these always work. The checks run for real.</p>
-    <div class="gap">${boot.cases.map((c) => `<button class="example" data-case="${c.id}"><span class="what">${esc(c.situation)}</span><span class="who">${esc([c.prospect.name, c.prospect.role, c.prospect.company].filter(Boolean).join(", "))}${c.made_up ? ' <span class="badge">made up</span>' : ""}</span><span class="small quiet">${esc(c.expect)}</span></button>`).join("")}</div>
+    <h3 id="ex">Or try a situation</h3>
+    <p class="small quiet">Pages are saved, so these always work. The checks run for real. They sell Loopback unless it says otherwise, whatever you chose above.</p>
+    <div class="gap-s">${boot.cases.map((c) => `<button class="example" data-case="${c.id}"><span class="what">${esc(c.situation)}</span><span class="who">${esc([c.prospect.name, c.prospect.role, c.prospect.company].filter(Boolean).join(", "))}${c.made_up ? ' <span class="badge">made up</span>' : ""}</span><span class="small quiet">${esc(c.expect)}</span></button>`).join("")}</div>
   </section></div>`;
   const one = $("#one"), back = keepForm(one, "one"), filled = () => $("#clear").classList.toggle("hide", !["name", "role", "company", "website", "note"].some((k) => one[k].value));
   if (given) one.dispatchEvent(new Event("change"));
   if (back && one.note.value) $("details", one).open = true;
   one.addEventListener("input", filled); filled();
-  $("#clear").onclick = () => { kept.drop("one"); home(); $("#one").elements[0].focus(); };
-  one.onsubmit = attempt(async (e) => { const f = Object.fromEntries(new FormData(e.target)); const { channel, ...prospect } = f; const made = await api("/api/runs", "POST", { prospect, channel }); kept.drop("one"); go(`/runs/${made.id}`); });
+  $("#clear").onclick = () => { kept.drop("one"); onePerson(); $("#one").elements[0].focus(); };
+  one.onsubmit = attempt(async (e) => { const f = Object.fromEntries(new FormData(e.target)); const { channel, ...prospect } = f; const made = await api("/api/runs", "POST", { prospect, channel, seller: selling() }); kept.drop("one"); go(`/runs/${made.id}`); });
   main.querySelectorAll("[data-case]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await api("/api/runs", "POST", { case: b.dataset.case })).id}`)));
 }
 
@@ -160,7 +202,7 @@ function drawRun(run) {
   const done = ["ready", "approved"].includes(run.status) && run.drafts[run.channel];
   const how = run.mode === "saved" ? `Saved example${run.ai === "saved" ? ", with written answers standing in for the AI" : run.ai === "live" ? ", read by the live AI" : ""}` : "Live";
   main.innerHTML = `<div class="run${run.busy ? "" : " over"}"><aside class="steps" aria-label="Steps"><ol>${steps}</ol></aside><div class="stack">
-    <div class="head"><div><h1>${esc(p.name || p.company)}</h1><p class="quiet">${esc([(per && per.role) || p.role, p.company].filter(Boolean).join(", "))}${run.site_found ? `. <span class="small">Website found by the app: ${esc(p.website)}</span>` : ""}</p></div><span class="badge">${esc(how)}</span></div>
+    <div class="head"><div><h1>${esc(p.name || p.company)}</h1><p class="quiet">${esc([(per && per.role) || p.role, p.company].filter(Boolean).join(", "))}${run.seller.company ? `. <span class="nowrap">Selling ${esc(run.seller.company)}</span>` : run.seller.id === "none" ? ". No product chosen" : ""}${run.site_found ? `. <span class="small">Website found by the app: ${esc(p.website)}</span>` : ""}</p></div><span class="badge">${esc(how)}</span></div>
     ${run.busy ? liveView(run, active) : ""}
     ${run.status === "failed" ? `<section class="sheet stack"><h2>It stopped</h2><p>${esc(run.headline)}</p><button class="btn main" id="retry">Try again</button></section>` : ""}
     ${run.batch ? `<p class="small row fromlist"><a href="/bulk/${run.batch.id}" data-go>Back to ${esc(run.batch.title)}</a>${run.busy ? "" : '<button class="btn plain" id="nextup">Next one that needs you</button>'}</p>` : ""}
@@ -172,10 +214,16 @@ function drawRun(run) {
     ${done ? desk(run) : ""}
     ${!run.busy && run.hooks.length ? hooksList(run) : ""}
     ${!run.busy && per ? identity(run) : ""}
+    ${!run.busy && ["ready", "approved", "held", "question", "stopped"].includes(run.status) && (run.pick || run.hooks.length) ? otherSellers(run) : ""}
     ${!run.busy ? `<details class="sheet"><summary>Everything that happened</summary><ul class="log">${boot.steps.flatMap(([k, label]) => run.steps[k].log.map((l) => `<li class="${esc(l.tone)}"><b>${esc(label)}</b> ${esc(l.text)}</li>`)).join("")}${run.history.map((h) => `<li><b>${esc(h.who)}</b> ${esc(h.what)}, ${esc(when(h.at))}</li>`).join("")}</ul></details>
     <button class="btn plain" id="delete">Delete this run</button>` : ""}
   </div></div>`;
   wire(run);
+}
+
+function otherSellers(run) {
+  const rest = [...boot.sellers, NONE].filter((s) => s.id !== run.seller.id);
+  return `<section class="sheet"><h2>Would someone selling something else write to them?</h2><p class="small quiet">The same person, judged from the start for another seller. This run stays as it is.${run.mode === "live" ? " It uses one live search." : ""}</p><div class="row gap-s">${rest.map((s) => `<button class="btn" data-again="${s.id}">${s.id === "none" ? "Without a product" : `${esc(s.company)}, ${esc(s.id === "own" ? "your own" : s.kind.toLowerCase())}`}</button>`).join("")}</div></section>`;
 }
 
 function liveView(run, s) {
@@ -230,6 +278,7 @@ function desk(run) {
   const bad = d.checks.filter((x) => !x.ok), ok = d.checks.filter((x) => x.ok), approved = run.status === "approved";
   return `<div class="desk"><section aria-label="Message"><div class="tabs" role="tablist">${tabs}</div><div class="sheet">
     ${run.advice ? `<p class="small quiet">${run.advice.channel === c ? "Suggested. " : `The app suggested: ${esc(boot.channels[run.advice.channel])}. `}${esc(run.advice.why)}</p>` : ""}
+    ${run.seller.id === "none" ? '<p class="tip small gap">You skipped what you sell, so this message doesn\'t mention a product. Add your own line with Edit, or run it for a seller below.</p>' : ""}
     <div class="letter gap" id="letter">${d.subject ? `<p class="subject">${esc(d.subject)}</p>` : ""}${paras.map((x) => `<p>${x}</p>`).join("")}</div>
     <form id="editor" class="stack hide">${d.subject || ["email", "followup"].includes(c) ? `<label>Subject<input name="subject" value="${esc(d.subject)}"></label>` : ""}<label>Message<textarea name="text" rows="8">${esc(d.sentences.map((s) => s.text).join(" "))}</textarea></label><label class="tick"><input type="checkbox" name="vouched"><span>I added facts the app can't see, and I vouch for them</span></label><div id="live"></div><div class="row"><button class="btn main">Save changes</button><button type="button" class="btn plain" id="cancel">Cancel</button></div></form>
     <div class="actions stack" id="actions">
@@ -247,10 +296,10 @@ function desk(run) {
 
 function hooksList(run) {
   const chosen = run.hooks.filter((h) => !h.failed).length;
-  return `<section><h2>${chosen ? "Every hook it considered" : "What it found, and why none of it is good enough"}</h2><p class="small quiet">${plural(chosen, "hook")} passed, ${run.hooks.length - chosen} turned down. Points are out of 100, and ${boot.seller.weights.enough} is the least.</p>
+  return `<section><h2>${chosen ? "Every hook it considered" : "What it found, and why none of it is good enough"}</h2><p class="small quiet">${plural(chosen, "hook")} passed, ${run.hooks.length - chosen} turned down. Points are out of 100, and ${run.seller.enough} is the least.${run.seller.id === "none" ? " You skipped what you sell, so they count only the person, how personal it is and how fresh." : ""}</p>
   <ol class="hooks" >${run.hooks.map((h) => `<li class="${h.failed ? "out" : ""} ${h.id === run.pick ? "chosen" : ""}"><div class="pts">${h.points.total}<small>points</small></div><div><h3>${esc(h.headline)}</h3><p class="small quiet">${esc(h.level_name)}, ${esc(h.when)}, ${esc(h.publisher)}</p>${h.failed ? `<p class="why-not small">${esc(h.failed.why)}</p>` : ""}
     <details class="small"><summary>Show the evidence</summary>${h.quote ? `<p class="quote">“${esc(h.quote)}”</p>` : '<p class="gap">The words aren\'t shown, because this is private.</p>'}${link(h.url) ? `<p><a href="${link(h.url)}" target="_blank" rel="noopener noreferrer">${esc(h.source_title)}</a></p>` : ""}
-    <div class="parts">${[["relevance", "Matters to their job"], ["fit", "Leads to what you sell"], ["closeness", "How personal"], ["freshness", "How fresh"]].map(([k, l]) => `<div><b>${h.points[k]}</b>${l}</div>`).join("")}</div>
+    <div class="parts">${[["relevance", "Matters to their job"], ["fit", "Leads to what you sell"], ["closeness", "How personal"], ["freshness", "How fresh"]].filter(([k]) => k !== "fit" || run.seller.id !== "none").map(([k, l]) => `<div><b>${h.points[k]}</b>${l}</div>`).join("")}</div>
     <ul class="checks">${h.gates.map((g) => `<li class="${g.ok ? "" : "no"}">${esc(g.label)}</li>`).join("")}</ul></details></div>
     <div class="row">${!h.failed && h.id !== run.pick && run.status === "ready" ? `<button class="btn" data-pick="${h.id}">Use this one</button>` : h.id === run.pick ? '<span class="badge">In use</span>' : ""}</div></li>`).join("")}</ol>
   ${run.status === "ready" ? `<details class="sheet gap"><summary>Know something the app couldn't see?</summary>${noteForm()}</details>` : ""}</section>`;
@@ -261,6 +310,7 @@ function wire(run) {
   const again = () => { clearTimeout(timer); return refresh(); };
   main.querySelectorAll("[data-answer]").forEach((b) => b.onclick = attempt(async () => { const r = await post("answer", { option: b.dataset.answer }); if (r.prefill) { sessionStorage.setItem("prefill", JSON.stringify(r.prefill)); go("/"); toast(r.say || "Add what you know about their new job."); } else if (r.id !== id) go(`/runs/${r.id}`); else await again(); }));
   main.querySelectorAll("[data-channel]").forEach((b) => b.onclick = attempt(async () => { if (b.dataset.channel !== run.channel) { await post("write", { channel: b.dataset.channel }); await again(); } }));
+  main.querySelectorAll("[data-again]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await post("again", { value: b.dataset.again })).id}`)));
   main.querySelectorAll("[data-pick]").forEach((b) => b.onclick = attempt(async () => { await post("pick", { option: b.dataset.pick }); await again(); }));
   main.querySelectorAll("[data-feedback]").forEach((b) => b.onclick = attempt(async () => { await post("feedback", { value: b.dataset.feedback }); toast("Noted. It counts on the dashboard."); await again(); }));
   main.querySelectorAll("[data-link]").forEach((m) => { const set = (v) => main.querySelectorAll("[data-link]").forEach((x) => x.classList.toggle("hot", v)); m.onmouseenter = () => set(true); m.onmouseleave = () => set(false); });
@@ -324,7 +374,7 @@ async function dashboard() {
   </div>
   ${s.turned_down.length ? `<section class="gap"><h2>Why hooks were turned down</h2><p class="small quiet">${s.turned_down.reduce((a, [, n]) => a + n, 0)} of ${s.hooks} hooks never made it into a message</p><ul class="bars gap">${s.turned_down.map(([k, n]) => `<li><span>${esc(k)}</span><i data-w="${(n / most) * 100}"></i><span>${n}</span></li>`).join("")}</ul></section>` : ""}
   <section class="gap"><div class="head"><h2>Runs</h2><div class="tabs">${Object.entries(groups).map(([k, v]) => `<button aria-selected="${k === filter}" data-filter="${k}">${v}</button>`).join("")}</div></div>
-  <div class="scroll"><table class="table"><thead><tr><th>Prospect</th><th>Status</th><th class="opt">What happened</th><th class="opt">Time</th><th class="opt">Started</th></tr></thead><tbody>${runs.filter(inGroup).map((r) => `<tr><td><a href="/runs/${r.id}" data-go><b>${esc(r.name)}</b></a><br><span class="small quiet">${esc([r.role, r.company].filter(Boolean).join(", "))}${r.mode === "saved" ? " (example)" : ""}</span></td><td><span class="state ${r.status}">${STATE[r.status]}</span></td><td class="opt">${esc(r.headline)}</td><td class="opt nowrap">${r.seconds ? `${r.seconds} s` : ""}</td><td class="opt nowrap">${esc(when(r.created))}</td></tr>`).join("") || '<tr><td colspan="5">Nothing in this group.</td></tr>'}</tbody></table></div></section>`;
+  <div class="scroll"><table class="table"><thead><tr><th>Prospect</th><th>Status</th><th class="opt">What happened</th><th class="opt">Selling</th><th class="opt">Time</th><th class="opt">Started</th></tr></thead><tbody>${runs.filter(inGroup).map((r) => `<tr><td><a href="/runs/${r.id}" data-go><b>${esc(r.name)}</b></a><br><span class="small quiet">${esc([r.role, r.company].filter(Boolean).join(", "))}${r.mode === "saved" ? " (example)" : ""}</span></td><td><span class="state ${r.status}">${STATE[r.status]}</span></td><td class="opt">${esc(r.headline)}</td><td class="opt">${esc(r.seller)}</td><td class="opt nowrap">${r.seconds ? `${r.seconds} s` : ""}</td><td class="opt nowrap">${esc(when(r.created))}</td></tr>`).join("") || '<tr><td colspan="6">Nothing in this group.</td></tr>'}</tbody></table></div></section>`;
   main.querySelectorAll("[data-w]").forEach((i) => { i.style.width = `${i.dataset.w}%`; });
   main.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { filter = b.dataset.filter; kept.set("filter", filter); dashboard(); });
   const open = runs.filter((r) => ["queued", "working"].includes(r.status));
@@ -335,54 +385,75 @@ async function dashboard() {
 const FIELDS = [["name", "Name"], ["role", "Job title"], ["company", "Company"], ["website", "Website"]];
 const nextWaiting = (runs, after) => { const i = runs.findIndex((r) => r.id === after); return [...runs.slice(i + 1), ...runs.slice(0, Math.max(i, 0))].find((r) => WAITS.includes(r.status) && r.id !== after); };
 
-async function bulkStart() {
-  title("Bulk search"); current = "bulk";
-  const { lists, left, sample } = await api("/api/bulk");
-  if (current !== "bulk") return;
-  main.innerHTML = `<h1>Search a whole list</h1><p class="lede">Paste your prospects, one per line. You see how each line was read, and nothing is looked up until you press Search.</p>
-  <form id="paste" class="sheet stack gap"><label>Your list<textarea name="text" class="tall" spellcheck="false" placeholder="Jo Park, Marketing Director, Acme&#10;Sam Lee - Head of Support at Beta Foods&#10;gamma.com"></textarea></label>
-  <p class="small quiet">Copied straight from Excel or Google Sheets works too, with or without column names. So does a CSV file. Up to ${boot.bulkMax} lines.</p>
-  <div class="row"><button class="btn main">Check the list</button><label class="btn file">Choose a file<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label><button type="button" class="btn plain" id="sample">Use the sample list</button></div></form>
-  <section id="sheet" class="gap" aria-live="polite"></section>
-  ${lists.length ? `<section class="gap"><h2>Earlier lists</h2><div class="scroll gap"><table class="table"><thead><tr><th>List</th><th>Progress</th><th class="opt">Needs you</th><th class="opt">Approved</th><th class="opt">Started</th></tr></thead><tbody>${lists.map((l) => `<tr><td><a href="/bulk/${l.id}" data-go><b>${esc(l.title)}</b></a></td><td>${l.total - l.open} of ${l.total} done</td><td class="opt">${l.waiting}</td><td class="opt">${l.approved}</td><td class="opt nowrap">${esc(when(l.at))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
-  const f = $("#paste"), old = kept.get("bulk") || {}; let name = old.name || "", isSample = !!old.sample;
-  f.text.value = old.text || "";
-  const save = (more) => kept.set("bulk", { ...(kept.get("bulk") || {}), text: f.text.value, name, sample: isSample, ...more });
-  const check = async () => { const r = await api("/api/bulk/check", "POST", { text: f.text.value, sample: isSample }); kept.drop("bulk:run"); save({ rows: r.rows }); bulkSheet(r, name); };
-  f.text.oninput = () => { isSample = false; save(); };
-  f.onsubmit = attempt(check);
-  $("#sample").onclick = attempt(async () => { f.text.value = sample; name = "Sample list"; isSample = true; await check(); });
-  const take = attempt(async (file) => {
-    if (/\.(xlsx?|numbers|ods|pdf|docx?)$/i.test(file.name)) throw new Error("This kind of file can't be read here. Save it as CSV, or copy the cells and paste them.");
-    if (file.size > 300000) throw new Error("This file is too big for one list. Split it.");
-    f.text.value = await file.text(); name = file.name.replace(/\.\w+$/, "").slice(0, 80); isSample = false; await check();
-  });
-  $("input[type=file]", f).onchange = (e) => { const file = e.target.files[0]; e.target.value = ""; if (file) take(file); };
-  if (old.rows?.length) {  // The table comes back too. It's checked again, because things may have changed since.
-    try { const r = await api("/api/bulk/check", "POST", { rows: old.rows.map(sendable) }); if (current === "bulk") bulkSheet({ ...r, rows: r.rows.map((x, i) => ({ ...x, on: old.rows[i].on })) }, name, true); } catch (x) { toast(x.message); }
-  }
-  f.ondragover = (e) => { e.preventDefault(); f.classList.add("over"); }; f.ondragleave = () => f.classList.remove("over");
-  f.ondrop = (e) => { f.classList.remove("over"); const file = e.dataTransfer.files[0]; if (file) { e.preventDefault(); take(file); } };
+async function readFile(file, isSample) {
+  if (file.size > 4e6) throw new Error("This file is too big. The most is 4 MB. Split it, or copy the names and paste them.");
+  let r;
+  try { r = await fetch("/api/bulk/file", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Groundwork": "1", "X-File-Name": encodeURIComponent(file.name), ...(isSample ? { "X-Sample": "1" } : {}) }, body: file }); } catch { throw new Error("The file didn't arrive. Check your connection and try again."); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "This file can't be read. Copy the names and paste them.");
+  return data;
 }
 
-const sendable = ({ line, name, role, company, website, note, linkedin, case: c }) => ({ line, name, role, company, website, note, linkedin: linkedin || "", case: c });
-function bulkSheet(first, name, again) {
+async function many() {
+  $("#who").innerHTML = '<p class="quiet">Opening your lists</p>';
+  const { lists, sample } = await api("/api/bulk");
+  if (!chosenMode("many")) return;
+  $("#who").innerHTML = `<form id="paste" class="sheet stack"><label>Paste anything with names in it <span class="quiet">a list, cells from a sheet, an email, a sentence</span><textarea name="text" class="tall" spellcheck="false" placeholder="Jo Park, Marketing Director, Acme&#10;Sam Lee, Head of Support, Beta Foods; Mei Tan, CFO, Theta&#10;Please also write to Ravi Kumar, who runs HR at Zeta Labs"></textarea></label>
+  <div class="row"><button class="btn main">Read the text</button><span class="quiet">or</span><label class="btn file">Choose a file<input type="file" accept=".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.tsv,.txt"></label></div>
+  <p class="small samples">Just looking? Try a sample: <button type="button" id="sample">text</button>, <button type="button" data-sample="pdf">PDF</button>, <button type="button" data-sample="docx">Word</button> or <button type="button" data-sample="xlsx">Excel</button>. They cost no live search.</p>
+  <p class="small quiet">PDF, Word, Excel, CSV or text, up to 4 MB and ${boot.bulkMax} people. You can drop a file here too. Nothing is looked up until you've checked how it was read.</p></form>
+  <section id="sheet" class="gap" aria-live="polite"></section>
+  ${lists.length ? `<section class="gap"><h2>Earlier lists</h2><div class="scroll gap-s"><table class="table"><thead><tr><th>List</th><th>Progress</th><th class="opt">Needs you</th><th class="opt">Approved</th><th class="opt">Started</th></tr></thead><tbody>${lists.map((l) => `<tr><td><a href="/bulk/${l.id}" data-go><b>${esc(l.title)}</b></a></td><td>${l.total - l.open} of ${l.total} done</td><td class="opt">${l.waiting}</td><td class="opt">${l.approved}</td><td class="opt nowrap">${esc(when(l.at))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
+  const f = $("#paste"), box = $("#sheet"), old = kept.get("bulk") || {}; let isSample = !!old.sample;
+  f.text.value = old.text || "";
+  const save = (more) => kept.set("bulk", { ...(kept.get("bulk") || {}), text: f.text.value, sample: isSample, ...more });
+  const reading = async (what, name, job) => {
+    box.innerHTML = `<p class="reading" role="status">Reading ${esc(what)}</p>`;
+    try {
+      const r = await job(), from = { name, what: r.kind ? `${what}, ${r.kind === "Text" || r.kind === "CSV" ? "a text file" : r.kind === "Excel" ? "an Excel file" : r.kind === "Word" ? "a Word file" : r.kind === "PDF" ? "a PDF" : "a table"}` : "your text", notes: r.notes || [], maybe: r.maybe || [], how: r.how };
+      kept.drop("bulk:run"); save({ rows: r.rows, from });
+      if (chosenMode("many")) bulkSheet(r, from);
+    } catch (x) {
+      kept.drop("bulk:run"); save({ rows: null, from: null });
+      box.innerHTML = `<p class="problem" role="alert">${esc(x.message)}</p>`;
+    }
+  };
+  f.text.oninput = () => { isSample = false; save(); };
+  f.onsubmit = attempt(() => reading("your text", isSample ? "Sample list" : "", () => api("/api/bulk/check", "POST", { text: f.text.value, sample: isSample })));
+  $("#sample").onclick = attempt(async () => { f.text.value = sample; isSample = true; await reading("the sample list", "Sample list", () => api("/api/bulk/check", "POST", { text: sample, sample: true })); });
+  main.querySelectorAll("[data-sample]").forEach((x) => x.onclick = attempt(() => { const name = `prospects.${x.dataset.sample}`; isSample = true; return reading(name, "Sample list", async () => readFile(new File([await (await fetch(`/static/samples/${name}`)).blob()], name), true)); }));
+  const take = attempt((file) => { isSample = false; return reading(file.name, file.name.replace(/\.\w+$/, "").slice(0, 80), () => readFile(file)); });
+  $("input[type=file]", f).onchange = (e) => { const file = e.target.files[0]; e.target.value = ""; if (file) take(file); };
+  f.ondragover = (e) => { e.preventDefault(); f.classList.add("over"); }; f.ondragleave = () => f.classList.remove("over");
+  f.ondrop = (e) => { f.classList.remove("over"); const file = e.dataTransfer.files[0]; if (file) { e.preventDefault(); take(file); } };
+  if (old.rows?.length) {  // The table comes back too. It's checked again, because things may have changed since.
+    try { const r = await api("/api/bulk/check", "POST", { rows: old.rows.map(sendable) }); if (chosenMode("many")) bulkSheet({ ...r, rows: r.rows.map((x, i) => ({ ...x, on: old.rows[i].on })) }, old.from || {}, true); } catch (x) { toast(x.message); }
+  }
+}
+
+const sendable = ({ line, name, role, company, website, note, linkedin, place, check, case: c }) => ({ line, name, role, company, website, note, linkedin: linkedin || "", place: place || "", check: check || "", case: c });
+function bulkSheet(first, from, again) {
   let rows = first.rows, left = first.left, asked = 0;
   const live = () => rows.filter((r) => r.on && !r.case).length;
   const tick = () => { let room = left; rows.forEach((r) => { if (r.on === undefined || r.state === "bad") r.on = r.state === "ok" && (r.case || room > 0); if (r.on && !r.case) room--; }); };
   tick();
   const box = $("#sheet");
-  box.innerHTML = `<div class="head"><div><h2>Check how it was read</h2><p class="small quiet">Change anything that's in the wrong place. Only ticked lines are searched.</p></div></div>
-  <div class="scroll"><table class="table rows"><thead><tr><th><input type="checkbox" id="all" aria-label="Tick every line"></th>${FIELDS.map(([, l]) => `<th>${l}</th>`).join("")}<th>What will happen</th></tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}"><td><input type="checkbox" aria-label="Search line ${r.line}"></td>${FIELDS.map(([k, l]) => `<td data-l="${l}"><input data-k="${k}" value="${esc(r[k])}" aria-label="${l}, line ${r.line}"></td>`).join("")}<td class="say"></td></tr>`).join("")}</tbody></table></div>
-  <form id="run" class="sheet stack gap"><div class="pair"><label>Name of this list<input name="title" maxlength="80" value="${esc(name || `List of ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" })}`)}"></label>${channelPicker()}</div>
+  box.innerHTML = `<div class="head"><div><h2>${plural(rows.length, "prospect")} found in ${esc(from.what || "your text")}</h2><p class="small quiet">${from.how === "ai" ? "The AI read the running text, and every name was found again in it, word for word. " : ""}Change anything that's in the wrong place. Only ticked lines are searched.</p></div></div>
+  ${(from.notes || []).map((n) => `<p class="tip small">${esc(n)}</p>`).join("")}
+  ${from.maybe?.length ? `<div class="tip small maybe"><b>These names are in the text too, but weren't read as prospects.</b> Add the ones you want.<ul>${from.maybe.map((m, i) => `<li><button type="button" class="btn plain" data-maybe="${i}">Add ${esc(m.name)}</button> <span class="quiet">${esc(m.line)}</span></li>`).join("")}</ul></div>` : ""}
+  <div class="scroll"><table class="table rows"><thead><tr><th><input type="checkbox" id="all" aria-label="Tick every line"></th>${FIELDS.map(([, l]) => `<th>${l}</th>`).join("")}<th>What will happen</th></tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}"><td><input type="checkbox" aria-label="Search line ${r.line}"></td>${FIELDS.map(([k, l]) => `<td data-l="${l}"><input data-k="${k}" value="${esc(r[k])}" aria-label="${l}, line ${r.line}"></td>`).join("")}<td class="say"></td></tr>`).join("")}</tbody></table></div><button type="button" class="btn plain" id="addline">Add a line</button>
+  <form id="run" class="sheet stack gap"><div class="pair"><label>Name of this list<input name="title" maxlength="80" value="${esc(from.name || `List of ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" })}`)}"></label>${channelPicker()}</div>
   <fieldset class="how-far"><legend>How far should it go?</legend><label class="tick"><input type="radio" name="far" value="all" checked><span>Research everyone and write a draft <span class="quiet">if there is a good reason</span></span></label><label class="tick"><input type="radio" name="far" value="person"><span>Only check that they're the right people <span class="quiet">so you can choose who gets a message</span></span></label></fieldset>
   <p id="count"></p><div class="row"><button class="btn main" id="begin"></button><button type="button" class="btn plain" id="over">Start over</button></div></form>`;
   keepForm($("#run"), "bulk:run");
-  $("#over").onclick = () => { kept.drop("bulk"); kept.drop("bulk:run"); bulkStart(); scrollTo(0, 0); };
-  const remember = () => kept.set("bulk", { ...(kept.get("bulk") || {}), rows });
+  $("#over").onclick = () => { kept.drop("bulk"); kept.drop("bulk:run"); many(); $("#whom").scrollIntoView({ block: "start" }); };
+  const more = async (row) => { const list = [...rows, { line: Math.max(0, ...rows.map((x) => x.line)) + 1, name: "", role: "", company: "", website: "", note: "", ...row }]; const back = await api("/api/bulk/check", "POST", { rows: list.map(sendable) }); bulkSheet({ ...back, rows: back.rows.map((x, i) => ({ ...x, on: rows[i]?.on })) }, from, true); remember(); $(`tr[data-i="${list.length - 1}"] [data-k=${row.name ? "company" : "name"}]`)?.focus(); };
+  $("#addline").onclick = attempt(() => more({}));
+  box.querySelectorAll("[data-maybe]").forEach((b) => b.onclick = attempt(async () => { const [m] = from.maybe.splice(b.dataset.maybe, 1); await more({ name: m.name }); }));
+  const remember = () => kept.set("bulk", { ...(kept.get("bulk") || {}), rows, from });
   const paint = () => {
     remember();
-    box.querySelectorAll("tr[data-i]").forEach((tr) => { const r = rows[tr.dataset.i], c = $("[type=checkbox]", tr); c.checked = !!r.on; c.disabled = r.state === "bad"; tr.className = r.on ? "" : "off"; const say = $(".say", tr); say.className = `say ${r.state}`; say.textContent = r.why || (r.case ? "Ready. Uses saved pages." : "Ready"); });
+    box.querySelectorAll("tr[data-i]").forEach((tr) => { const r = rows[tr.dataset.i], c = $("[type=checkbox]", tr); c.checked = !!r.on; c.disabled = r.state === "bad"; tr.className = r.on ? "" : "off"; const say = $(".say", tr); say.className = `say ${r.state}`; say.textContent = r.why || (r.case ? "Ready. Uses saved pages." : "Ready"); if (r.place) say.insertAdjacentHTML("beforeend", `<br><span class="small quiet">${esc(r.place)}</span>`); });
     const on = rows.filter((r) => r.on).length, n = live(), bad = rows.filter((r) => r.state === "bad").length, open = rows.filter((r) => r.state !== "bad").length, over = n > left;
     $("#all").checked = on > 0 && on === open; $("#all").indeterminate = on > 0 && on < open;
     $("#count").className = over ? "problem" : "small quiet";
@@ -396,7 +467,7 @@ function bulkSheet(first, name, again) {
     $("[type=checkbox]", tr).onchange = (e) => { r().on = e.target.checked; paint(); };
     tr.querySelectorAll("[data-k]").forEach((inp) => { inp.oninput = () => { r()[inp.dataset.k] = inp.value; remember(); }; });
     tr.querySelectorAll("[data-k]").forEach((inp) => inp.onchange = attempt(async () => {
-      r()[inp.dataset.k] = inp.value; r().on = undefined; const mine = ++asked;
+      r()[inp.dataset.k] = inp.value; r().on = undefined; if (inp.dataset.k !== "role") r().check = ""; const mine = ++asked;
       const back = await api("/api/bulk/check", "POST", { rows: send() });
       if (mine !== asked) return;  // A newer change is on its way.
       const was = rows; left = back.left; rows = back.rows.map((x, i) => ({ ...x, on: was[i].on })); tick(); paint();
@@ -406,7 +477,7 @@ function bulkSheet(first, name, again) {
   $("#all").onchange = (e) => { rows.forEach((r) => { r.on = e.target.checked && r.state !== "bad"; }); paint(); };
   $("#run").onsubmit = attempt(async (e) => {
     const f = e.target, keep = new Set(rows.flatMap((r, i) => (r.on ? [i] : [])));
-    const made = await api("/api/bulk", "POST", { rows: send().filter((_, i) => keep.has(i)), channel: f.channel.value, title: f.title.value, only_person: f.far.value === "person" });
+    const made = await api("/api/bulk", "POST", { rows: send().filter((_, i) => keep.has(i)), channel: f.channel.value, title: f.title.value, only_person: f.far.value === "person", seller: selling() });
     if (made.skipped.length) toast(`${plural(made.skipped.length, "line")} left out: ${made.skipped[0].why}`);
     kept.drop("bulk"); kept.drop("bulk:run");
     go(`/bulk/${made.id}`);
@@ -470,17 +541,17 @@ function sellerPage(draft) {
   title("What you sell");
   if (draft) kept.set("seller", draft);
   draft ||= kept.get("seller");
-  const s = draft || boot.seller, w = s.weights;
+  const s = draft || boot.seller || { company: "", sender: "", one_line: "", problems: [{ id: "p1", name: "", signals: [], functions: [] }], proofs: [], never_say: [], weights: boot.weights }, w = s.weights;
   const problem = (p, i) => `<div class="block" data-problem><input type="hidden" name="id" value="${esc(p.id)}"><label>Problem ${i + 1}, in the buyer's words<input name="name" value="${esc(p.name)}"></label><label>Signs of it <span class="quiet">phrases people use, separated by commas</span><textarea name="signals" rows="2">${esc(p.signals.join(", "))}</textarea></label><div class="fns">${Object.entries(boot.functions).map(([k, v]) => `<label class="tick"><input type="checkbox" name="fn" value="${k}" ${p.functions.includes(k) ? "checked" : ""}><span>${esc(v)}</span></label>`).join("")}</div></div>`;
   const num = (g, k, l) => `<label>${l}<input type="number" min="0" max="60" data-g="${g}" data-k="${k}" value="${w[g][k]}"></label>`;
-  main.innerHTML = `<h1>What you sell</h1><p class="lede">Every hook is judged against this. ${s.sample ? "Loopback is a made-up product, so the examples claim nothing about a real one. Replace it with yours." : ""}</p>
+  main.innerHTML = `<h1>What you sell</h1><p class="lede">Every reason to write is judged against this. ${boot.pick === "own" ? "New runs use the product below." : boot.pick === "none" ? "You've skipped it for now, so new runs mention no product." : `New runs sell ${esc(sellerCalled(boot.pick))}, a made-up product.`} ${boot.pick === "own" ? "" : "Describe yours here, and saving it switches to it."} You can switch at any time on <a href="/" data-go>Find prospects</a>.</p>
   <p id="unsaved" class="tip gap row${draft ? "" : " hide"}"><span>You have changes that aren't saved yet. New runs use them once you press Save.</span><button type="button" class="btn plain" id="discard">Throw them away</button></p>
   <form id="read" class="sheet stack gap"><label>Describe your product and who buys it <span class="quiet">and let the AI fill in the rest for you to check</span><textarea name="text" placeholder="What it does, who it's for, and what they struggle with before they have it"></textarea></label><button class="btn" ${boot.keys.ai ? "" : "disabled"}>Fill in the form</button>${boot.keys.ai ? "" : '<p class="small quiet">Needs an AI key on this server. You can fill in the form by hand.</p>'}</form>
   <form id="seller" class="settings"><fieldset><legend>The basics</legend><div class="stack"><div class="pair"><label>Product or company<input name="company" value="${esc(s.company)}" required></label><label>Who signs<input name="sender" value="${esc(s.sender)}" required></label></div><label>What it does, in one sentence <span class="quiet">The message uses this almost word for word</span><input name="one_line" value="${esc(s.one_line)}" required></label>
   <label>Results you can prove <span class="quiet">one per line. Leave empty rather than guess</span><textarea name="proofs" rows="2">${esc(s.proofs.join("\n"))}</textarea></label><label>Phrases never to use <span class="quiet">one per line, on top of the built-in list</span><textarea name="never_say" rows="2">${esc(s.never_say.join("\n"))}</textarea></label></div></fieldset>
   <fieldset><legend>Problems you solve</legend><div id="problems">${s.problems.map(problem).join("")}</div><button type="button" class="btn" id="more">Add a problem</button></fieldset>
   <fieldset><legend>How hooks are scored</legend><p class="lede">These are judgements, not measurements. Tune them when you know which messages get replies.</p><div class="weights gap">${num("relevance", "direct", "About their own job")}${num("relevance", "adjacent", "Touches their job")}${num("fit", "names_it", "Names a problem you solve")}${num("fit", "makes_it_likely", "Makes it likely")}${num("closeness", "own_words", "Their own words")}${num("closeness", "they_discussed", "They spoke about it")}${num("closeness", "their_action", "They did it")}${num("closeness", "their_team", "Their team")}${num("closeness", "their_company", "Their company")}${num("freshness", "30", "Up to 30 days old")}${num("freshness", "90", "Up to 90 days old")}${num("freshness", "180", "Up to 180 days old")}${num("freshness", "365", "Older")}<label>Least points to write at all<input type="number" min="1" max="100" id="enough" value="${w.enough}"></label></div></fieldset>
-  <div class="row gap"><button class="btn main">Save</button><button type="button" class="btn plain" id="reset">Go back to the sample product</button></div></form>`;
+  <div class="row gap"><button class="btn main">Save</button>${boot.seller ? '<button type="button" class="btn plain" id="reset">Delete mine</button>' : ""}</div></form>`;
   const f = $("#seller"), lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
   $("#more").onclick = () => { const n = main.querySelectorAll("[data-problem]").length; if (n < 8) $("#problems").insertAdjacentHTML("beforeend", problem({ id: `p${n + 1}`, name: "", signals: [], functions: [] }, n)); };
   $("#read").onsubmit = attempt(async (e) => { const r = await api("/api/seller/read", "POST", { text: e.target.text.value }); kept.drop("describe"); sellerPage(r); toast("Filled in. Check it, then save."); });
@@ -493,8 +564,8 @@ function sellerPage(draft) {
   };
   const hold = () => { kept.set("seller", { ...s, ...written() }); $("#unsaved").classList.remove("hide"); };
   f.addEventListener("input", hold); f.addEventListener("change", hold);
-  f.onsubmit = attempt(async () => { boot.seller = await api("/api/seller", "PUT", written()); kept.drop("seller"); $("#unsaved").classList.add("hide"); toast("Saved. New runs use it."); });
-  $("#reset").onclick = attempt(async () => { boot.seller = await api("/api/seller", "PUT", { reset: true }); kept.drop("seller"); sellerPage(); toast("The sample product is back."); });
+  f.onsubmit = attempt(async () => { await api("/api/seller", "PUT", written()); Object.assign(boot, await api("/api/boot")); kept.drop("seller"); describe(false); sellerPage(); scrollTo(0, 0); toast("Saved. New runs use it."); });
+  if ($("#reset")) $("#reset").onclick = attempt(async () => { if (!confirm("Delete the product you described? It can't be brought back.")) return; await api("/api/seller", "PUT", { reset: true }); Object.assign(boot, await api("/api/boot")); kept.drop("seller"); sellerPage(); toast("Deleted. New runs sell Loopback, the sample."); });
 }
 
 // How it works -----------------------------------------------------------------------------
@@ -502,6 +573,8 @@ function how() {
   title("How it works");
   main.innerHTML = `<div class="how"><h1>It never writes to the wrong person, or for the wrong reason</h1><p class="lede">That's the aim, and every step below exists to serve it. AI reads and writes. Plain code decides, so the same evidence always gives the same answer.</p>
   <ol class="gap">${[
+    ["What are you selling?", "You", "It decides which news counts as a reason to write. Choose a made-up seller to try the app, describe your own, or skip it. Each run keeps the seller it started with."],
+    ["Who are you writing to?", "Code, AI for running text", "One person, a pasted text, or a PDF, Word or Excel file. Tables are read by code, column by column. The AI reads running text, and code finds every name in it again, so nobody is made up. You check the list before anything is looked up."],
     ["May we write?", "Code", "Checks opt-outs, customers and colleagues' deals before anything is looked up."],
     ["Right person?", "AI reads, code decides", "Starts from the company's website, not from the name. It reads the team page the way a visitor sees it, because former leaders often stay in the page's code. Then an independent source has to agree. Copies of one press release count as one source. If that fails, you decide."],
     ["What's new?", "AI reads", "Looks at interviews, podcasts, talks, video, news, filings and the company's job board. The job board matters most for people who never gave an interview."],

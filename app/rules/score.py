@@ -39,10 +39,13 @@ def points(closeness: str, relevance: str, fit: str, days: int | None, weights: 
     w = weights or DEFAULT_WEIGHTS
     parts = {
         "relevance": int(w["relevance"][relevance]),
-        "fit": int(w["fit"][fit]),
+        "fit": int(w["fit"].get(fit, 0)),
         "closeness": int(w["closeness"][closeness]),
         "freshness": freshness(days, w),
     }
+    if fit == "open":  # Nobody said what they sell. The other three parts then make up the whole hundred.
+        most = max(1, sum(max(w[g].values()) for g in ("relevance", "closeness", "freshness")))
+        return {**parts, "total": round(100 * sum(parts.values()) / most)}
     return {**parts, "total": sum(parts.values())}
 
 

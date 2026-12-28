@@ -83,3 +83,14 @@ class SellerRead(BaseModel):
     company: str
     one_line: str = Field(description="What it does in one plain sentence that starts with the product name. Claim no results.")
     problems: list[Problem]
+
+
+class Entry(BaseModel):
+    name: str = Field("", description="The person's name as written. Empty if only a company is given.")
+    role: str = Field("", description="Their job title now, as written")
+    company: str = Field("", description="The company they work for now, as written")
+    website: str = Field("", description="A company web address or work email from the text")
+
+
+class ListRead(BaseModel):
+    entries: list[Entry]

@@ -5,7 +5,7 @@ import time
 import traceback
 from datetime import date
 
-from . import cases, config, db
+from . import cases, config, db, seller
 from .llm import AIProblem, ask
 from .rules import dates, drafts, names
 from .rules.score import channel_for
@@ -45,6 +45,8 @@ class Brain:
                 self.say(f"{e} Using the saved answer for this example", "warn")
         if not self.case:
             raise AIProblem("No AI key is set, so no message can be written. Add GEMINI_API_KEY in the app's settings.")
+        if not task.startswith(("identity", "who")) and self.run.get("seller", {}).get("id", "loopback") != self.case.get("seller", "loopback"):
+            raise AIProblem("The written answers of this example belong to another seller, so this needs the live AI. Try again in a minute.")
         self.run["ai"] = "saved"
         saved = self.case["ai"].get(task) or (self.case["ai"].get("cold") if task.startswith("cold:") else None)
         if saved is None:
@@ -165,8 +167,8 @@ def finish(run, step, result, state="done"):
 async def _records(desk, run, say, brain):
     say("Checking the do-not-contact list, customers and open deals")
     contacts = db.contacts(desk) + (cases.CONTACTS if run["mode"] == "saved" else [])
-    stop = records.check(run["prospect"], contacts, seller_of(desk))
-    if not stop and run["mode"] == "live" and run["prospect"]["name"]:
+    stop = records.check(run["prospect"], contacts, seller_of(desk, run))
+    if not stop and run["mode"] == "live" and run["prospect"]["name"] and not run.get("again_of"):
         stop = records.recent(run, db.runs(desk), RECENT_DAYS)
     if stop and not (stop["can_go_on"] and run["allowed"]):
         opts = ([{"id": "allow", "label": "Go on anyway", "detail": "Your decision is written into the run's history."}] if stop["can_go_on"] else []) + [identity.drop()]
@@ -211,8 +213,8 @@ async def _person(desk, run, say, brain):
         say("No page that lists the team could be opened", "warn")
 
     if not p["name"]:
-        picks = identity.suggest(people, seller_of(desk))
-        run.update(status="question", headline=f"Who at {p['company']}?", question={"kind": "pick", "title": f"Who at {p['company']}?", "text": "You gave a company, not a person. These people run the work your product touches." if picks else
+        picks = identity.suggest(people, seller_of(desk, run))
+        run.update(status="question", headline=f"Who at {p['company']}?", question={"kind": "pick", "title": f"Who at {p['company']}?", "text": ("You gave a company, not a person. These people run the work your product touches." if seller_of(desk, run)["problems"] else "You gave a company, not a person. These people lead it.") if picks else
                    "You gave a company, not a person, and its team page couldn't be read. Add a name and run it again.",
                    "options": [{"id": f"pick{i}", "label": x["name"], "detail": x["role"], "name": x["name"], "role": x["role"]} for i, x in enumerate(picks)] + [identity.drop()]})
         finish(run, "person", "Needs a name", "ask")
@@ -253,7 +255,7 @@ async def _person(desk, run, say, brain):
 
 # 3 -----------------------------------------------------------------------------------------
 async def _research(desk, run, say, brain):
-    person, p, today, s = run["person"], run["prospect"], date.today(), seller_of(desk)
+    person, p, today, s = run["person"], run["prospect"], date.today(), seller_of(desk, run)
     if run.pop("only_note", False):
         n = sum(d["kind"] == "pasted" for d in run["docs"].values()) + 1
         say("Reading only what you pasted. The rest is already done")
@@ -319,7 +321,7 @@ async def _research(desk, run, say, brain):
 async def _proof(desk, run, say, brain):
     for d in run["docs"].values():
         d.setdefault("mentions", research.mentions(d, run["person"]))
-    hooks = research.judge(run["found"], run["docs"], run["person"], seller_of(desk), date.today())
+    hooks = research.judge(run["found"], run["docs"], run["person"], seller_of(desk, run), date.today())
     proof_gates = ("quote", "who", "era", "date", "age")
     for h in hooks:
         bad = next((g for g in h["gates"] if g["key"] in proof_gates and not g["ok"]), None)
@@ -369,7 +371,7 @@ async def _hook(desk, run, say, brain):
 
 # 6 -----------------------------------------------------------------------------------------
 async def _draft(desk, run, say, brain):
-    ch, s = run["channel"], seller_of(desk)
+    ch, s = run["channel"], seller_of(desk, run)
     hook = hook_for(run, ch)
     if not hook:
         run["channel"] = run["drafts"] and next(iter(run["drafts"])) or "email"
@@ -402,9 +404,9 @@ def stale(run: dict) -> bool:
 RUN = {"records": _records, "person": _person, "research": _research, "proof": _proof, "hook": _hook, "draft": _draft, "review": _review}
 
 
-def seller_of(desk: str) -> dict:
-    from . import seller
-    return db.seller(desk) or seller.default()
+def seller_of(desk: str, run: dict | None = None) -> dict:
+    """A run keeps the seller it started with, so a later change can't mix two products in one message."""
+    return (run or {}).get("seller") or seller.chosen(db.seller(desk)) or seller.ready("loopback")
 
 
 def approved(run: dict) -> list[str]:

@@ -428,7 +428,7 @@ def suggest(people: list[dict], seller: dict, most: int = 4) -> list[dict]:
     scored = []
     for p in people:
         fs = names.functions_of(p["role"])
-        s = sum(wanted.count(f) for f in fs) + (1 if "whole_company" in fs else 0)
+        s = sum(wanted.count(f) for f in fs) + (1 if "whole_company" in fs else 0) if wanted else 2 * ("whole_company" in fs) + names.is_senior(p["role"])  # Nobody said what they sell, so the most senior people come first.
         if s and "independent director" not in p["role"].lower():
             scored.append((s, p))
     return [p for _, p in sorted(scored, key=lambda x: -x[0])[:most]]
