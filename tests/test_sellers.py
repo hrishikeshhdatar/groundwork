@@ -78,3 +78,9 @@ def test_the_made_up_sellers_are_complete():
         s = seller.ready(sid)
         assert s["one_line"].startswith(s["company"]) and all(p["signals"] and set(p["functions"]) <= set(FUNCTIONS) for p in s["problems"]) and s["weights"]["enough"] == 60
     assert all(c.get("seller", "loopback") in seller.READY for c in cases.CASES.values())
+
+
+def test_a_place_in_the_headline_counts_as_sourced(web):
+    r = settle(web, web.post("/api/runs", json={"case": "other_seller", "channel": "email"}).json()["id"])
+    say = lambda place: next(c for c in web.post(f"/api/runs/{r['id']}/check", json={"subject": "the new office", "text": f"You are running the new Larkfield Pay office during its first months. Are you hiring in {place} yet?"}).json()["checks"] if c["key"] == "invented")
+    assert say("Lisbon")["ok"] and not say("Madrid")["ok"]

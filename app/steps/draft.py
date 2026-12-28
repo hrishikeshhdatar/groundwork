@@ -47,9 +47,9 @@ The message
 {shape}
 
 Rules
-- Everything you state about them must be in the hook's quote. No other names, numbers or facts.
+- Everything you state about them must be in the hook's quote or the title of its page. No other names, numbers or facts.
 - Give each sentence the id of the source it states: the hook's id, or S1, S2… for us. Null for guesses and questions.
-- If the hook is their own words, sentence 1 must credit them with "you". For a job ad, write "Your ad for …". For company news, name what the company did.
+- If the hook is their own words, sentence 1 must credit them with "you". For a job ad, write "Your ad for …". For company news, name what the company did. For something they did, say it plainly, such as "You're running …" or "You moved …". Never write that news, a page or an article "stated" or "said" it.
 - Turn their "we", "us" and "our" into "you" and "your". In this message, "we" is always us, the sender.
 - A guess may name one ordinary task. Don't invent days, hours, amounts or departments.
 - A question must not take for granted anything the quote doesn't say. "Did the pushback start right away?" is wrong if nobody mentioned pushback.
@@ -100,7 +100,7 @@ def system(channel: str, seller: dict, care: dict | None) -> str:
 def prompt(person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None) -> str:
     whose = {"own_words": "their own words", "they_discussed": "a talk or podcast they were on", "their_action": "something they did", "their_team": "their own team", "their_company": "their company"}[hook["kind"]]
     out = [f"To: {person['name']}, {person['role']} at {person['company']}",
-           f"Hook {hook['id']} ({whose}, {hook['when']})\nQuote: \"{hook['quote']}\"" + (f"\nCounted by code: {hook['extra']}" if hook.get("extra") else ""),
+           f"Hook {hook['id']} ({whose}, {hook['when']})\nQuote: \"{hook['quote']}\"" + (f"\nTitle of the page: {hook['source_title']}" if hook.get("source_title") else "") + (f"\nCounted by code: {hook['extra']}" if hook.get("extra") else ""),
            f"Why it matters to them: {hook['why']}", *([f"The problem it points to: {hook['problem']}"] if hook["problem"] else [])]
     if before:
         out.append("The version so far\n" + show(before))
@@ -116,7 +116,7 @@ def show(d: dict) -> str:
 
 
 def context(person: dict, hook: dict, seller: dict, care: dict | None, extra: list[str], vouched=False) -> dict:
-    return {"evidence": sources(hook, seller), "known": [person["name"], person["role"], person["company"], seller["company"], seller["sender"], *extra],
+    return {"evidence": sources(hook, seller), "known": [person["name"], person["role"], person["company"], seller["company"], seller["sender"], hook.get("source_title", ""), *extra],
             "person": person, "seller": seller["company"], "own_words": [hook["id"]] if hook["said"] else [], "hook": hook["id"], "offer": seller["one_line"],
             "avoid": care["avoid"] if care else [], "never_say": seller["never_say"], "vouched": vouched, "no_seller": not seller["one_line"]}
 
