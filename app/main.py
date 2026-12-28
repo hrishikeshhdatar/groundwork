@@ -55,6 +55,8 @@ async def desk(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     if request.url.path.startswith("/api"):
         response.headers["Cache-Control"] = "no-store"
+    elif not request.url.path.startswith("/static/fonts"):
+        response.headers["Cache-Control"] = "no-cache"  # Ask each time if it changed. After an update nobody gets old code with a new page.
     return response
 
 
