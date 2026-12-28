@@ -393,13 +393,20 @@ def cards(raw: str) -> str:
     return raw
 
 
+_LETTER = re.compile(r"\s*(?:hi|hello|hey|dear|thanks|thank you|many thanks|regards|kind regards|best|best regards|warm regards|cheers|sincerely|yours|sent from|from|to|cc|subject)\b\s*[,:!–-]?", re.I)
+_STOP = re.compile(r"\b(?:don't|do not|never|not to)\b.{0,30}\b(?:contact|bother|write|email|call|message)|\basked (?:us )?(?:to stop|not to)|\bopted out|\bunsubscribed", re.I)
+_LEAD = {"hi", "hello", "hey", "dear", "thanks", "also", "and", "please", "then", "maybe", "perhaps", "if", "contact", "write", "email", "call", "ask", "meet", "add", "try", "with", "for", "from", "at", "when", "while", "she", "he", "they", "our", "my", "their"}
+
+
 def people_in(source: str) -> list[tuple[str, str]]:
     """Names that stand in a line with a job title or an email. Used to say who may have been missed."""
     out = []
     for line in source.split("\n"):
-        if _TITLE.search(line) or "@" in line:
+        if (_TITLE.search(line) or "@" in line) and not _STOP.search(text.norm(line)) and not re.match(r"\s*(?:many thanks|thanks|thank you|(?:kind |best |warm )?regards|best|cheers|sincerely|yours)\b", line, re.I):
             for m in _PERSON.finditer(re.sub(_TITLE, "|", line)):
                 n = m.group(0).strip(" .")
+                while " " in n and n.split()[0].lower() in _LEAD:
+                    n = n.split(" ", 1)[1]
                 if names.looks_like_name(n) and not _FIRM.search(n):
                     out.append((n, line))
     return out
@@ -457,9 +464,9 @@ async def understand(blocks: list[dict]) -> dict:
             found = [{**g, "check": ""} for line, g in easy if typed or sure(line, g)]
             if need and not config.HAS_AI and (hard or not typed):
                 notes.append("This holds running text, and reading that needs an AI key on this server. Only simple lines were read.")
-        elif typed:  # What the rules read without doubt stays, word for word.
+        elif typed and sum(not doubtful(line, g) and not _LETTER.match(line) for line, g in guessed) >= len(guessed) * .6:  # Mostly a plain list, so what the rules read without doubt stays, word for word.
             for line, g in guessed:
-                if not doubtful(line, g) and sum(bool(g[k]) for k in ("name", "role", "company", "website")) > 1 and not any(names.same_name(g["name"], f["name"]) for f in found if g["name"]):
+                if not doubtful(line, g) and not _LETTER.match(line) and not _STOP.search(text.norm(line)) and sum(bool(g[k]) for k in ("name", "role", "company", "website")) > 1 and not any(names.same_name(g["name"], f["name"]) for f in found if g["name"]):
                     found.append({**g, "check": ""})
         for r in found:
             r.pop("_at", None)

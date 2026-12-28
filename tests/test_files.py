@@ -245,3 +245,17 @@ def test_the_sample_files_cost_nothing(web):
         data = (config.ROOT / "static" / "samples" / f"prospects.{k}").read_bytes()
         rows = web.post("/api/bulk/file", content=data, headers={"X-Sample": "1"}).json()["rows"]
         assert len(rows) == 7 and all(r["case"] for r in rows) and [r["state"] for r in rows].count("ok") == 6
+
+
+def test_a_letter_gives_only_the_prospects(web, world):
+    say = ("Hi Rohan, could you write to Leena Kapoor? She heads people operations at Northwind Clinics. Also Tom van Dijk (VP Finance, Corvid Freight).\n"
+           "Don't bother Paul Grey, Director at Corvid, he asked us to stop.\nThanks, Aditi Rao, Partnerships Manager, Loopback")
+    world["ai"]["ListRead"] = [{"entries": [{"name": "Leena Kapoor", "role": "heads people operations", "company": "Northwind Clinics"}, {"name": "Tom van Dijk", "role": "VP Finance", "company": "Corvid Freight"}]}]
+    r = web.post("/api/bulk/check", json={"text": say}).json()
+    assert [x["name"] for x in r["rows"]] == ["Leena Kapoor", "Tom van Dijk"] and r["maybe"] == []
+
+
+def test_a_list_with_one_hard_line_keeps_the_easy_ones(web, world):
+    world["ai"]["ListRead"] = [{"entries": [{"name": "Sam Lee", "role": "", "company": "Beta Foods"}]}]
+    r = web.post("/api/bulk/check", json={"text": "Jo Park, CMO, Acme\nMei Tan, CFO, Theta\nPlease also write to our old friend Sam Lee who is now at Beta Foods"}).json()
+    assert {x["name"] for x in r["rows"]} == {"Jo Park", "Mei Tan", "Sam Lee"}

@@ -246,7 +246,7 @@ def _docx(z: zipfile.ZipFile):
             elif e.tag == _W + "p":
                 got = [x.strip(" ") for x in text(e).split("\n")] or [""]
                 if not out or out[-1]["kind"] != "text":
-                    out.append(lines("the text", []))
+                    out.append(lines("", []))
                 out[-1]["lines"] += got
             elif e.tag in (_W + "sdt", _W + "sdtContent", _W + "ins", _W + "customXml", _W + "smartTag"):
                 body(e)
