@@ -17,7 +17,7 @@ STEPS = [("records", "May we write?"), ("person", "Right person?"), ("research",
 STEP_LIMIT = 170  # Seconds for one step.
 RECENT_DAYS = 60  # Don't write to the same person again within this time without a second thought.
 FRESH_DAYS = 7  # After this, a finished check is no longer proof of who works where.
-HOLD_LIMIT = 310  # Seconds. Vercel ends a request after 300.
+BEAT, SILENCE = 6, 35  # Seconds between signs of life, and how long without one before somebody else may take a run over.
 _slots = asyncio.Semaphore(3)
 _tasks: dict[str, asyncio.Task] = {}
 
@@ -73,17 +73,31 @@ def start(desk: str, run: dict) -> None:
 
 
 async def hold(desk: str, rid: str) -> bool:
-    """Does the run inside this request. False if there is nothing to do or somebody else is on it."""
-    if not config.HELD or not db.claim(rid, HOLD_LIMIT):
+    """Does the run inside this request. False if there is nothing to do or somebody else is on it.
+    A sign of life every few seconds keeps the claim. If a refresh or a crash ends this request, the next one takes over soon."""
+    ticket = db.claim(rid, SILENCE) if config.HELD else None
+    if not ticket:
         return False
+    work = None
     try:
         run = db.get_run(desk, rid)
         if not run or run["status"] not in ("queued", "working"):
             return False
-        await _work(desk, rid)
-        return True
+        work = asyncio.create_task(_work(desk, rid))
+        while True:
+            done, _ = await asyncio.wait({work}, timeout=BEAT)
+            if done:
+                work.result()
+                return True
+            ticket = db.renew(rid, ticket)
+            if not ticket:  # This server was asleep, and another one has taken over.
+                return False
     finally:
-        db.release(rid)
+        if work and not work.done():
+            work.cancel()
+            await asyncio.gather(work, return_exceptions=True)
+        if ticket:
+            db.release(rid, ticket)
 
 
 def busy(rid: str) -> bool:

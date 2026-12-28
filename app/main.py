@@ -251,7 +251,7 @@ def judge_rows(did: str, rows: list[BulkRow], sample: bool = False) -> list[dict
     seen, out = {}, []
     for r in rows:
         raw = {k: getattr(r, k) for k in ("name", "role", "company", "website", "note")}
-        row = {"line": r.line, **raw, "state": "ok", "why": "", "case": None}
+        row = {"line": r.line, **raw, "linkedin": r.linkedin, "state": "ok", "why": "", "case": None}
         out.append(row)
         try:
             if r.linkedin and not (raw["name"] or raw["company"]):

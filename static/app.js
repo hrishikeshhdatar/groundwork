@@ -16,6 +16,26 @@ async function api(path, method = "GET", body) {
   if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something in the form doesn't fit. Check it and try again.");
   return data;
 }
+// What was typed but not sent yet. It stays in this browser for a week, so a refresh loses nothing.
+const kept = {
+  get(k) { try { const x = JSON.parse(localStorage.getItem(`gw:${k}`)); return x && Date.now() - x.at < 6048e5 ? x.v : null; } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(`gw:${k}`, JSON.stringify({ at: Date.now(), v })); } catch { /* Full or blocked. Then it's kept only until the page closes. */ } },
+  drop(k) { try { localStorage.removeItem(`gw:${k}`); } catch { /* Nothing was kept. */ } },
+  tidy() { try { Object.keys(localStorage).filter((k) => k.startsWith("gw:") && kept.get(k.slice(3)) === null).forEach((k) => localStorage.removeItem(k)); } catch { /* Blocked. */ } },
+};
+const isTick = (el) => ["checkbox", "radio"].includes(el.type);
+// Keeps a form's fields. "base" is what the server last said: if that has changed, the old typing no longer belongs to it.
+function keepForm(form, key, base = "") {
+  const els = () => [...form.elements].filter((el) => el.name && el.type !== "file");
+  const old = kept.get(key), now = els();
+  const fits = old && old.base === base && old.f.length === now.length && old.f.every(([n], i) => n === now[i].name);
+  if (fits) old.f.forEach(([, v], i) => { if (isTick(now[i])) now[i].checked = v; else now[i].value = v; });
+  else if (old) kept.drop(key);
+  const save = () => kept.set(key, { base, f: els().map((el) => [el.name, isTick(el) ? el.checked : el.value]) });
+  form.addEventListener("input", save); form.addEventListener("change", save);
+  return !!fits;
+}
+
 let toastTimer;
 function toast(text) { const t = $("#toast"); t.textContent = text; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 5200); }
 const attempt = (fn) => async (e) => { e?.preventDefault?.(); const b = e?.submitter || e?.currentTarget; if (b?.tagName === "BUTTON") b.disabled = true; try { await fn(e); } catch (x) { toast(x.message); } finally { if (b?.tagName === "BUTTON") b.disabled = false; } };
@@ -46,8 +66,13 @@ async function route() {
     else if (path === "/how-it-works") how();
     else home();
   } catch (x) { main.innerHTML = `<div class="sheet stack"><h1>This page can't be shown</h1><p>${esc(x.message)}</p><a class="btn" href="/" data-go>Start a new prospect</a></div>`; }
-  scrollTo(0, 0);
+  const at = fresh && performance.getEntriesByType("navigation")[0]?.type === "reload" ? Number(sessionStorage.getItem(`at:${path}`)) || 0 : 0;
+  fresh = false; scrollTo(0, at);
 }
+let fresh = true;  // Only a refresh goes back to where you were on the page.
+history.scrollRestoration = "manual";
+addEventListener("pagehide", () => { try { sessionStorage.setItem(`at:${location.pathname}`, String(scrollY)); } catch { /* Blocked. */ } });
+kept.tidy();
 
 // Start ------------------------------------------------------------------------------------
 function channelPicker(value = "auto") {
@@ -55,7 +80,8 @@ function channelPicker(value = "auto") {
 }
 function home() {
   title("");
-  const pre = JSON.parse(sessionStorage.getItem("prefill") || "{}"); sessionStorage.removeItem("prefill");
+  const given = sessionStorage.getItem("prefill"), pre = JSON.parse(given || "{}"); sessionStorage.removeItem("prefill");
+  if (given) kept.drop("one");
   const { ai, search } = boot.keys;
   main.innerHTML = `<div class="start">
   <section>
@@ -70,7 +96,7 @@ function home() {
       <details><summary>Add something only you can see</summary><label><span class="quiet">A LinkedIn post, a line from a call or an event. It goes through the same checks as everything else.</span><textarea name="note">${esc(pre.note)}</textarea></label></details>
       <p class="small quiet">Without a website, the app lists everyone it finds with that name, and you choose.</p>
       ${channelPicker()}
-      <button class="btn main">Start research</button>
+      <div class="row"><button class="btn main">Start research</button><button type="button" class="btn plain hide" id="clear">Clear the form</button></div>
     </form>
     <p class="gap">Have more than one? <a href="/bulk" data-go>Search a whole list at once</a>.</p>
   </section>
@@ -79,7 +105,12 @@ function home() {
     <p class="small quiet">Pages are saved, so these always work. The checks run for real.</p>
     <div class="gap">${boot.cases.map((c) => `<button class="example" data-case="${c.id}"><span class="what">${esc(c.situation)}</span><span class="who">${esc([c.prospect.name, c.prospect.role, c.prospect.company].filter(Boolean).join(", "))}${c.made_up ? ' <span class="badge">made up</span>' : ""}</span><span class="small quiet">${esc(c.expect)}</span></button>`).join("")}</div>
   </section></div>`;
-  $("#one").onsubmit = attempt(async (e) => { const f = Object.fromEntries(new FormData(e.target)); const { channel, ...prospect } = f; go(`/runs/${(await api("/api/runs", "POST", { prospect, channel })).id}`); });
+  const one = $("#one"), back = keepForm(one, "one"), filled = () => $("#clear").classList.toggle("hide", !["name", "role", "company", "website", "note"].some((k) => one[k].value));
+  if (given) one.dispatchEvent(new Event("change"));
+  if (back && one.note.value) $("details", one).open = true;
+  one.addEventListener("input", filled); filled();
+  $("#clear").onclick = () => { kept.drop("one"); home(); $("#one").elements[0].focus(); };
+  one.onsubmit = attempt(async (e) => { const f = Object.fromEntries(new FormData(e.target)); const { channel, ...prospect } = f; const made = await api("/api/runs", "POST", { prospect, channel }); kept.drop("one"); go(`/runs/${made.id}`); });
   main.querySelectorAll("[data-case]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await api("/api/runs", "POST", { case: b.dataset.case })).id}`)));
 }
 
@@ -251,23 +282,30 @@ function wire(run) {
     await toClipboard(plainText(run));
     toast(run.status === "approved" ? "Draft copied." : "Draft copied. Approve it too, so the dashboard counts it.");
   });
-  const note = $("#note"); if (note) note.onsubmit = attempt(async () => { await post("note", { text: note.text.value }); await again(); });
-  const ch = $("#change"); if (ch) ch.onsubmit = attempt(async () => { await post("write", { channel: run.channel, text: ch.text.value }); await again(); });
-  const no = $("#no"); if (no) no.onsubmit = attempt(async () => { await post("reject", { text: no.text.value }); await again(); });
+  // Opens again whatever was half written before a refresh.
+  const reopen = (form, name) => { if (keepForm(form, `${id}:${name}`) && form.text.value.trim()) { form.classList.remove("hide"); const d = form.closest("details"); if (d) d.open = true; } };
+  const done = (name) => kept.drop(`${id}:${name}`);
+  const note = $("#note"); if (note) { reopen(note, "note"); note.onsubmit = attempt(async () => { await post("note", { text: note.text.value }); done("note"); await again(); }); }
+  const ch = $("#change"); if (ch) { reopen(ch, "change"); ch.onsubmit = attempt(async () => { await post("write", { channel: run.channel, text: ch.text.value }); done("change"); await again(); }); }
+  const no = $("#no"); if (no) { reopen(no, "no"); no.onsubmit = attempt(async () => { await post("reject", { text: no.text.value }); done("no"); await again(); }); }
+  const read = $("#read"); if (read) { const say = plainText(run); read.checked = kept.get(`${id}:read`) === say; read.onchange = () => (read.checked ? kept.set(`${id}:read`, say) : kept.drop(`${id}:read`)); }
   const ed = $("#editor");
   if (ed) {
     const show = (v) => { ed.classList.toggle("hide", !v); $("#letter").classList.toggle("hide", v); $("#actions").classList.toggle("hide", v); };
-    on("#edit", () => { show(true); ed.text.focus(); }); $("#cancel").onclick = () => show(false);
+    on("#edit", () => { show(true); ed.text.focus(); }); const key = `${id}:edit:${run.channel}`, before = [ed.subject?.value || "", ed.text.value];
+    const back = keepForm(ed, key, before.join("\n"));
+    $("#cancel").onclick = () => { kept.drop(key); if (ed.subject) ed.subject.value = before[0]; ed.text.value = before[1]; ed.vouched.checked = false; $("#live").innerHTML = ""; show(false); };
     let t; const values = () => ({ subject: ed.subject?.value || "", text: ed.text.value, vouched: ed.vouched.checked });
     ed.oninput = () => { clearTimeout(t); t = setTimeout(async () => { try { const { checks } = await post("check", values()); const bad = checks.filter((c) => !c.ok); $("#live").innerHTML = `<ul class="checks">${bad.map((c) => `<li class="no">${esc(c.label)}<span>${esc(c.problem)}</span></li>`).join("") || "<li>Every check still passes</li>"}</ul>`; } catch {} }, 350); };
-    ed.onsubmit = attempt(async () => { await post("edit", values()); await again(); toast("Changes saved."); });
+    if (back && ((ed.subject?.value || "") !== before[0] || ed.text.value !== before[1])) { show(true); ed.oninput(); }
+    ed.onsubmit = attempt(async () => { await post("edit", values()); kept.drop(key); await again(); toast("Changes saved."); });
   }
 }
 
 // Dashboard --------------------------------------------------------------------------------
 const STATE = { queued: "Waiting to start", working: "Working", paused: "Paused", found: "Right person", question: "Needs your answer", ready: "Ready to review", approved: "Approved", rejected: "Turned down", held: "No message written", stopped: "Stopped", failed: "Failed" };
 const WAITS = ["ready", "question", "found"];
-let filter = "all";
+let filter = kept.get("filter") || "all";
 async function dashboard() {
   title("Dashboard"); current = "dashboard";
   const [s, runs] = await Promise.all([api("/api/stats"), api("/api/runs")]);
@@ -288,7 +326,7 @@ async function dashboard() {
   <section class="gap"><div class="head"><h2>Runs</h2><div class="tabs">${Object.entries(groups).map(([k, v]) => `<button aria-selected="${k === filter}" data-filter="${k}">${v}</button>`).join("")}</div></div>
   <div class="scroll"><table class="table"><thead><tr><th>Prospect</th><th>Status</th><th class="opt">What happened</th><th class="opt">Time</th><th class="opt">Started</th></tr></thead><tbody>${runs.filter(inGroup).map((r) => `<tr><td><a href="/runs/${r.id}" data-go><b>${esc(r.name)}</b></a><br><span class="small quiet">${esc([r.role, r.company].filter(Boolean).join(", "))}${r.mode === "saved" ? " (example)" : ""}</span></td><td><span class="state ${r.status}">${STATE[r.status]}</span></td><td class="opt">${esc(r.headline)}</td><td class="opt nowrap">${r.seconds ? `${r.seconds} s` : ""}</td><td class="opt nowrap">${esc(when(r.created))}</td></tr>`).join("") || '<tr><td colspan="5">Nothing in this group.</td></tr>'}</tbody></table></div></section>`;
   main.querySelectorAll("[data-w]").forEach((i) => { i.style.width = `${i.dataset.w}%`; });
-  main.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { filter = b.dataset.filter; dashboard(); });
+  main.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { filter = b.dataset.filter; kept.set("filter", filter); dashboard(); });
   const open = runs.filter((r) => ["queued", "working"].includes(r.status));
   if (open.length) timer = setTimeout(() => current === "dashboard" && dashboard(), 1500);
 }
@@ -307,9 +345,11 @@ async function bulkStart() {
   <div class="row"><button class="btn main">Check the list</button><label class="btn file">Choose a file<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label><button type="button" class="btn plain" id="sample">Use the sample list</button></div></form>
   <section id="sheet" class="gap" aria-live="polite"></section>
   ${lists.length ? `<section class="gap"><h2>Earlier lists</h2><div class="scroll gap"><table class="table"><thead><tr><th>List</th><th>Progress</th><th class="opt">Needs you</th><th class="opt">Approved</th><th class="opt">Started</th></tr></thead><tbody>${lists.map((l) => `<tr><td><a href="/bulk/${l.id}" data-go><b>${esc(l.title)}</b></a></td><td>${l.total - l.open} of ${l.total} done</td><td class="opt">${l.waiting}</td><td class="opt">${l.approved}</td><td class="opt nowrap">${esc(when(l.at))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
-  const f = $("#paste"); let name = "", isSample = false;
-  const check = async () => { const r = await api("/api/bulk/check", "POST", { text: f.text.value, sample: isSample }); bulkSheet(r, name); };
-  f.text.oninput = () => { isSample = false; };
+  const f = $("#paste"), old = kept.get("bulk") || {}; let name = old.name || "", isSample = !!old.sample;
+  f.text.value = old.text || "";
+  const save = (more) => kept.set("bulk", { ...(kept.get("bulk") || {}), text: f.text.value, name, sample: isSample, ...more });
+  const check = async () => { const r = await api("/api/bulk/check", "POST", { text: f.text.value, sample: isSample }); kept.drop("bulk:run"); save({ rows: r.rows }); bulkSheet(r, name); };
+  f.text.oninput = () => { isSample = false; save(); };
   f.onsubmit = attempt(check);
   $("#sample").onclick = attempt(async () => { f.text.value = sample; name = "Sample list"; isSample = true; await check(); });
   const take = attempt(async (file) => {
@@ -318,11 +358,15 @@ async function bulkStart() {
     f.text.value = await file.text(); name = file.name.replace(/\.\w+$/, "").slice(0, 80); isSample = false; await check();
   });
   $("input[type=file]", f).onchange = (e) => { const file = e.target.files[0]; e.target.value = ""; if (file) take(file); };
+  if (old.rows?.length) {  // The table comes back too. It's checked again, because things may have changed since.
+    try { const r = await api("/api/bulk/check", "POST", { rows: old.rows.map(sendable) }); if (current === "bulk") bulkSheet({ ...r, rows: r.rows.map((x, i) => ({ ...x, on: old.rows[i].on })) }, name, true); } catch (x) { toast(x.message); }
+  }
   f.ondragover = (e) => { e.preventDefault(); f.classList.add("over"); }; f.ondragleave = () => f.classList.remove("over");
   f.ondrop = (e) => { f.classList.remove("over"); const file = e.dataTransfer.files[0]; if (file) { e.preventDefault(); take(file); } };
 }
 
-function bulkSheet(first, name) {
+const sendable = ({ line, name, role, company, website, note, linkedin, case: c }) => ({ line, name, role, company, website, note, linkedin: linkedin || "", case: c });
+function bulkSheet(first, name, again) {
   let rows = first.rows, left = first.left, asked = 0;
   const live = () => rows.filter((r) => r.on && !r.case).length;
   const tick = () => { let room = left; rows.forEach((r) => { if (r.on === undefined || r.state === "bad") r.on = r.state === "ok" && (r.case || room > 0); if (r.on && !r.case) room--; }); };
@@ -332,8 +376,12 @@ function bulkSheet(first, name) {
   <div class="scroll"><table class="table rows"><thead><tr><th><input type="checkbox" id="all" aria-label="Tick every line"></th>${FIELDS.map(([, l]) => `<th>${l}</th>`).join("")}<th>What will happen</th></tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}"><td><input type="checkbox" aria-label="Search line ${r.line}"></td>${FIELDS.map(([k, l]) => `<td data-l="${l}"><input data-k="${k}" value="${esc(r[k])}" aria-label="${l}, line ${r.line}"></td>`).join("")}<td class="say"></td></tr>`).join("")}</tbody></table></div>
   <form id="run" class="sheet stack gap"><div class="pair"><label>Name of this list<input name="title" maxlength="80" value="${esc(name || `List of ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" })}`)}"></label>${channelPicker()}</div>
   <fieldset class="how-far"><legend>How far should it go?</legend><label class="tick"><input type="radio" name="far" value="all" checked><span>Research everyone and write a draft <span class="quiet">if there is a good reason</span></span></label><label class="tick"><input type="radio" name="far" value="person"><span>Only check that they're the right people <span class="quiet">so you can choose who gets a message</span></span></label></fieldset>
-  <p id="count"></p><button class="btn main" id="begin"></button></form>`;
+  <p id="count"></p><div class="row"><button class="btn main" id="begin"></button><button type="button" class="btn plain" id="over">Start over</button></div></form>`;
+  keepForm($("#run"), "bulk:run");
+  $("#over").onclick = () => { kept.drop("bulk"); kept.drop("bulk:run"); bulkStart(); scrollTo(0, 0); };
+  const remember = () => kept.set("bulk", { ...(kept.get("bulk") || {}), rows });
   const paint = () => {
+    remember();
     box.querySelectorAll("tr[data-i]").forEach((tr) => { const r = rows[tr.dataset.i], c = $("[type=checkbox]", tr); c.checked = !!r.on; c.disabled = r.state === "bad"; tr.className = r.on ? "" : "off"; const say = $(".say", tr); say.className = `say ${r.state}`; say.textContent = r.why || (r.case ? "Ready. Uses saved pages." : "Ready"); });
     const on = rows.filter((r) => r.on).length, n = live(), bad = rows.filter((r) => r.state === "bad").length, open = rows.filter((r) => r.state !== "bad").length, over = n > left;
     $("#all").checked = on > 0 && on === open; $("#all").indeterminate = on > 0 && on < open;
@@ -342,10 +390,11 @@ function bulkSheet(first, name) {
     $("#begin").textContent = on ? `Search ${plural(on, "prospect")}` : "Search"; $("#begin").disabled = !on || over;
   };
   paint();
-  const send = () => rows.map(({ line, name, role, company, website, note, linkedin, case: c }) => ({ line, name, role, company, website, note, case: c }));
+  const send = () => rows.map(sendable);
   box.querySelectorAll("tr[data-i]").forEach((tr) => {
     const r = () => rows[tr.dataset.i];
     $("[type=checkbox]", tr).onchange = (e) => { r().on = e.target.checked; paint(); };
+    tr.querySelectorAll("[data-k]").forEach((inp) => { inp.oninput = () => { r()[inp.dataset.k] = inp.value; remember(); }; });
     tr.querySelectorAll("[data-k]").forEach((inp) => inp.onchange = attempt(async () => {
       r()[inp.dataset.k] = inp.value; r().on = undefined; const mine = ++asked;
       const back = await api("/api/bulk/check", "POST", { rows: send() });
@@ -359,14 +408,15 @@ function bulkSheet(first, name) {
     const f = e.target, keep = new Set(rows.flatMap((r, i) => (r.on ? [i] : [])));
     const made = await api("/api/bulk", "POST", { rows: send().filter((_, i) => keep.has(i)), channel: f.channel.value, title: f.title.value, only_person: f.far.value === "person" });
     if (made.skipped.length) toast(`${plural(made.skipped.length, "line")} left out: ${made.skipped[0].why}`);
+    kept.drop("bulk"); kept.drop("bulk:run");
     go(`/bulk/${made.id}`);
   });
-  box.scrollIntoView({ block: "start" });
+  if (!again) box.scrollIntoView({ block: "start" });
 }
 
 const GROUPS = { all: ["All"], todo: ["Needs you", ...WAITS], approved: ["Approved", "approved"], none: ["No message", "held", "stopped", "rejected"], open: ["Not finished", "queued", "working", "paused"], failed: ["Failed", "failed"] };
 async function bulkList(id) {
-  current = `bulk/${id}`; let last = "", show = "all";
+  current = `bulk/${id}`; let last = "", show = kept.get(`show:${id}`) || "all";
   const post = async (what, say) => { const { changed } = await api(`/api/bulk/${id}/${what}`, "POST"); toast(say(changed)); pump(); last = ""; await tick(); };
   const tick = async () => {
     clearTimeout(timer);
@@ -390,7 +440,7 @@ async function bulkList(id) {
     <div class="tabs">${Object.entries(GROUPS).filter(([k, [, ...st]]) => k === "all" || k === show || n(...st)).map(([k, [l, ...st]]) => `<button aria-selected="${k === show}" data-f="g-${k}" data-g="${k}">${l} ${k === "all" ? total : n(...st)}</button>`).join("")}</div>
     <div class="scroll"><table class="table"><thead><tr><th>Prospect</th><th>Status</th><th class="opt">What happened</th><th class="opt">Reason to write</th><th class="opt">Time</th></tr></thead><tbody>${b.runs.filter((r) => show === "all" || GROUPS[show].includes(r.status)).map((r) => `<tr><td><a href="/runs/${r.id}" data-go data-f="${r.id}"><b>${esc(r.name)}</b></a><br><span class="small quiet">${esc([r.role, r.company].filter(Boolean).join(", "))}${r.mode === "saved" ? " (example)" : ""}</span></td><td><span class="state ${r.status}">${STATE[r.status]}</span></td><td class="opt">${esc(r.headline)}</td><td class="opt">${r.hook ? `${esc(r.hook.text)} <span class="quiet nowrap">${r.hook.points} points</span>` : ""}</td><td class="opt nowrap">${r.seconds ? `${Math.round(r.seconds)} s` : ""}</td></tr>`).join("") || '<tr><td colspan="5">Nothing in this group.</td></tr>'}</tbody></table></div>`;
     main.querySelectorAll("[data-w]").forEach((i) => { i.style.width = `${i.dataset.w}%`; });
-    main.querySelectorAll("[data-g]").forEach((x) => x.onclick = () => { show = x.dataset.g; draw(b); });
+    main.querySelectorAll("[data-g]").forEach((x) => x.onclick = () => { show = x.dataset.g; kept.set(`show:${id}`, show); draw(b); });
     const on = (f, fn) => { const el = main.querySelector(`[data-f="${f}"]`); if (el) el.onclick = attempt(fn); };
     on("next", async () => go(`/runs/${nextWaiting(b.runs).id}`));
     on("pause", () => post("pause", (k) => `${plural(k, "prospect")} paused. The ones already running finish.`));
@@ -410,17 +460,21 @@ async function contacts() {
   <div class="start gap"><form class="sheet stack" id="add"><h2>Add someone</h2><div class="pair"><label>Name <span class="quiet">or leave empty for the whole company</span><input name="name"></label><label>Company<input name="company"></label></div>
   <label>Why<select name="status">${Object.entries(boot.statuses).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label><div class="pair"><label>Looked after by <span class="quiet">optional</span><input name="owner"></label><label>Note <span class="quiet">optional</span><input name="note"></label></div><button class="btn main">Add to the list</button></form>
   <div>${list.length ? `<table class="table"><thead><tr><th>Who</th><th>Why</th><th></th></tr></thead><tbody>${list.map((c) => `<tr><td><b>${esc(c.name || "Everyone")}</b><br><span class="small quiet">${esc(c.company)}</span></td><td>${esc(boot.statuses[c.status])}${c.note ? `<br><span class="small quiet">${esc(c.note)}</span>` : ""}</td><td><button class="btn plain" data-off="${c.id}" aria-label="Remove ${esc(c.name || c.company)}">Remove</button></td></tr>`).join("")}</tbody></table>` : '<p class="quiet">The list is empty. When somebody asks you to stop, add them here, or use “They asked not to be contacted” when you turn a message down.</p>'}</div></div>`;
-  $("#add").onsubmit = attempt(async (e) => { await api("/api/contacts", "POST", Object.fromEntries(new FormData(e.target))); toast("Added to the list."); await contacts(); });
+  keepForm($("#add"), "contact");
+  $("#add").onsubmit = attempt(async (e) => { await api("/api/contacts", "POST", Object.fromEntries(new FormData(e.target))); kept.drop("contact"); toast("Added to the list."); await contacts(); });
   main.querySelectorAll("[data-off]").forEach((b) => b.onclick = attempt(async () => { await api(`/api/contacts/${b.dataset.off}`, "DELETE"); await contacts(); }));
 }
 
 // What you sell ----------------------------------------------------------------------------
 function sellerPage(draft) {
   title("What you sell");
+  if (draft) kept.set("seller", draft);
+  draft ||= kept.get("seller");
   const s = draft || boot.seller, w = s.weights;
   const problem = (p, i) => `<div class="block" data-problem><input type="hidden" name="id" value="${esc(p.id)}"><label>Problem ${i + 1}, in the buyer's words<input name="name" value="${esc(p.name)}"></label><label>Signs of it <span class="quiet">phrases people use, separated by commas</span><textarea name="signals" rows="2">${esc(p.signals.join(", "))}</textarea></label><div class="fns">${Object.entries(boot.functions).map(([k, v]) => `<label class="tick"><input type="checkbox" name="fn" value="${k}" ${p.functions.includes(k) ? "checked" : ""}><span>${esc(v)}</span></label>`).join("")}</div></div>`;
   const num = (g, k, l) => `<label>${l}<input type="number" min="0" max="60" data-g="${g}" data-k="${k}" value="${w[g][k]}"></label>`;
   main.innerHTML = `<h1>What you sell</h1><p class="lede">Every hook is judged against this. ${s.sample ? "Loopback is a made-up product, so the examples claim nothing about a real one. Replace it with yours." : ""}</p>
+  <p id="unsaved" class="tip gap row${draft ? "" : " hide"}"><span>You have changes that aren't saved yet. New runs use them once you press Save.</span><button type="button" class="btn plain" id="discard">Throw them away</button></p>
   <form id="read" class="sheet stack gap"><label>Describe your product and who buys it <span class="quiet">and let the AI fill in the rest for you to check</span><textarea name="text" placeholder="What it does, who it's for, and what they struggle with before they have it"></textarea></label><button class="btn" ${boot.keys.ai ? "" : "disabled"}>Fill in the form</button>${boot.keys.ai ? "" : '<p class="small quiet">Needs an AI key on this server. You can fill in the form by hand.</p>'}</form>
   <form id="seller" class="settings"><fieldset><legend>The basics</legend><div class="stack"><div class="pair"><label>Product or company<input name="company" value="${esc(s.company)}" required></label><label>Who signs<input name="sender" value="${esc(s.sender)}" required></label></div><label>What it does, in one sentence <span class="quiet">The message uses this almost word for word</span><input name="one_line" value="${esc(s.one_line)}" required></label>
   <label>Results you can prove <span class="quiet">one per line. Leave empty rather than guess</span><textarea name="proofs" rows="2">${esc(s.proofs.join("\n"))}</textarea></label><label>Phrases never to use <span class="quiet">one per line, on top of the built-in list</span><textarea name="never_say" rows="2">${esc(s.never_say.join("\n"))}</textarea></label></div></fieldset>
@@ -429,13 +483,18 @@ function sellerPage(draft) {
   <div class="row gap"><button class="btn main">Save</button><button type="button" class="btn plain" id="reset">Go back to the sample product</button></div></form>`;
   const f = $("#seller"), lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
   $("#more").onclick = () => { const n = main.querySelectorAll("[data-problem]").length; if (n < 8) $("#problems").insertAdjacentHTML("beforeend", problem({ id: `p${n + 1}`, name: "", signals: [], functions: [] }, n)); };
-  $("#read").onsubmit = attempt(async (e) => { const r = await api("/api/seller/read", "POST", { text: e.target.text.value }); sellerPage(r); toast("Filled in. Check it, then save."); });
-  f.onsubmit = attempt(async () => {
+  $("#read").onsubmit = attempt(async (e) => { const r = await api("/api/seller/read", "POST", { text: e.target.text.value }); kept.drop("describe"); sellerPage(r); toast("Filled in. Check it, then save."); });
+  keepForm($("#read"), "describe");
+  $("#discard").onclick = () => { kept.drop("seller"); sellerPage(); };
+  const written = () => {
     const weights = structuredClone(w); main.querySelectorAll("[data-g]").forEach((i) => { weights[i.dataset.g][i.dataset.k] = Number(i.value); }); weights.enough = Number($("#enough").value);
     const problems = [...main.querySelectorAll("[data-problem]")].map((b) => ({ id: $("[name=id]", b).value, name: $("[name=name]", b).value, signals: $("[name=signals]", b).value.split(","), functions: [...b.querySelectorAll("[name=fn]:checked")].map((x) => x.value) }));
-    boot.seller = await api("/api/seller", "PUT", { company: f.company.value, sender: f.sender.value, one_line: f.one_line.value, proofs: lines(f.proofs.value), never_say: lines(f.never_say.value), problems, weights }); toast("Saved. New runs use it.");
-  });
-  $("#reset").onclick = attempt(async () => { boot.seller = await api("/api/seller", "PUT", { reset: true }); sellerPage(); toast("The sample product is back."); });
+    return { company: f.company.value, sender: f.sender.value, one_line: f.one_line.value, proofs: lines(f.proofs.value), never_say: lines(f.never_say.value), problems, weights };
+  };
+  const hold = () => { kept.set("seller", { ...s, ...written() }); $("#unsaved").classList.remove("hide"); };
+  f.addEventListener("input", hold); f.addEventListener("change", hold);
+  f.onsubmit = attempt(async () => { boot.seller = await api("/api/seller", "PUT", written()); kept.drop("seller"); $("#unsaved").classList.add("hide"); toast("Saved. New runs use it."); });
+  $("#reset").onclick = attempt(async () => { boot.seller = await api("/api/seller", "PUT", { reset: true }); kept.drop("seller"); sellerPage(); toast("The sample product is back."); });
 }
 
 // How it works -----------------------------------------------------------------------------

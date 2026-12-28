@@ -99,14 +99,21 @@ def move(run: dict, before: str, **changes) -> bool:
     return bool(q("UPDATE runs SET status=?, data=? WHERE id=? AND status=? RETURNING id", run["status"], json.dumps(run), run["id"], before))
 
 
-def claim(rid: str, stale: float) -> bool:
-    """True for exactly one caller, whichever server it's on. A claim left by a server that died runs out."""
+def claim(rid: str, stale: float) -> float | None:
+    """A ticket for exactly one caller, whichever server it's on. A claim left by a server that died runs out."""
+    now = time.time()
     q("DELETE FROM claims WHERE id=? AND at<?", rid, time.time() - stale)
-    return bool(q("INSERT INTO claims (id, at) VALUES (?,?) ON CONFLICT (id) DO NOTHING RETURNING id", rid, time.time()))
+    return now if q("INSERT INTO claims (id, at) VALUES (?,?) ON CONFLICT (id) DO NOTHING RETURNING id", rid, now) else None
 
 
-def release(rid: str) -> None:
-    q("DELETE FROM claims WHERE id=?", rid)
+def renew(rid: str, ticket: float) -> float | None:
+    """Still working on it. None if somebody else has taken over."""
+    now = time.time()
+    return now if q("UPDATE claims SET at=? WHERE id=? AND at=? RETURNING id", now, rid, ticket) else None
+
+
+def release(rid: str, ticket: float) -> None:
+    q("DELETE FROM claims WHERE id=? AND at=?", rid, ticket)
 
 
 def unfinished() -> list[tuple[str, dict]]:
