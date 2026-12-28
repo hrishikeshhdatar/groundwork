@@ -1,6 +1,7 @@
 """The web side: pages, a small JSON API, and nothing else. All decisions live in engine.py and steps/."""
 import asyncio
 import csv
+import hashlib
 import importlib.util
 import io
 import re
@@ -12,7 +13,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import unquote
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, model_validator
@@ -751,8 +752,18 @@ def health():
 app.mount("/static", StaticFiles(directory=config.ROOT / "static"), name="static")
 
 
+def _page() -> str:
+    """Each version of a file gets its own address, so a browser can't show a new page with old code."""
+    def stamp(m):
+        return f'{m[1]}?v={hashlib.sha256((config.ROOT / m[1].lstrip("/")).read_bytes()).hexdigest()[:10]}"'
+    return re.sub(r'(/static/[\w.-]+\.(?:js|css|svg))"', stamp, (config.ROOT / "static" / "index.html").read_text())
+
+
+PAGE = _page()
+
+
 @app.get("/{path:path}")
 def shell(path: str):
     if path.startswith("api/"):
         raise HTTPException(404, "Not found")
-    return FileResponse(config.ROOT / "static" / "index.html", headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(PAGE)

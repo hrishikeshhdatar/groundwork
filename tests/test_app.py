@@ -77,3 +77,10 @@ def test_saved_quotes_from_real_pages_stay_short():
         if not c["made_up"]:
             for f in (c["ai"].get("research") or {"findings": []})["findings"]:
                 assert len(f["quote"].split()) < 15
+
+
+def test_every_version_of_a_file_has_its_own_address(web):
+    import re
+    page = web.get("/")
+    files = re.findall(r'"(/static/[^"]+)"', page.text)
+    assert len(files) == 3 and all("?v=" in f and web.get(f).status_code == 200 for f in files) and page.headers["cache-control"] == "no-cache"
