@@ -52,7 +52,7 @@ The first test used cases I made up. This one ran real people from different ind
 | --- | --- | --- | --- |
 | Ashok Vaswani, CEO, Kotak Mahindra Bank | A finished message, built on a page titled "Why Ashok Vaswani Is Stepping Down" | He announced in June that he leaves on 31 December | It stops and says he's leaving |
 | Nickle LaMoreaux, HR chief, IBM | "Has left IBM" | She still works there | Confirmed |
-| Kory Marchisotto, marketing chief, e.l.f. Beauty | "Only one source" | She was promoted to president of brands | A promotion isn't a departure any more. The next run still asked who was meant, and that is fixed too, but only checked in a test |
+| Kory Marchisotto, marketing chief, e.l.f. Beauty | "Only one source" | She was promoted to president of brands | Confirmed as president on the live site. A promotion isn't a departure any more |
 | Declan Ivory, support VP, Intercom | "Couldn't find" him | 19 sources named him | Confirmed |
 | Kelly Hancock, caregiver chief, Cleveland Clinic | "Only one source" | She works there | Confirmed |
 
