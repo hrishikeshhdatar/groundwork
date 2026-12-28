@@ -91,3 +91,10 @@ def test_being_on_a_panel_is_no_reason_on_its_own():
     who = {"name": "Meera Nair", "role": "Head of Customer Support", "company": "Larkfield Pay"}
     assert not says_something({"quote": "On the panel: Meera Nair, Head of Customer Support, Larkfield Pay"}, who)
     assert says_something({"quote": "Meera Nair, Head of Customer Support at Larkfield Pay, will run the new office during its first months"}, who)
+
+
+def test_a_stray_letter_never_reaches_a_prospect():
+    from app.steps.draft import stray
+    assert stray("a ranked shortlist, with目 the reason for each place.", "English only") == "a ranked shortlist, with the reason for each place."
+    assert stray("You spoke at Café Zürich – “well”, José.", "x") == "You spoke at Café Zürich – “well”, José."
+    assert stray("You run 目黒 now, right?", "She runs 目黒") == "You run 目黒 now, right?" and stray("आप नया दफ़्तर चला रही हैं।", "x").startswith("आप")

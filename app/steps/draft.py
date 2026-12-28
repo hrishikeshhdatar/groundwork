@@ -1,6 +1,7 @@
 """Step 6. One hook, one channel, one message. The AI writes, code checks, and a second reader who
 has never seen the prompt reads it as the person who would get it."""
 import re
+import unicodedata
 
 from ..rules import drafts, names
 from ..shapes import ColdRead, DraftWritten
@@ -80,6 +81,16 @@ def tidy(sentences: list[dict]) -> list[dict]:
     return sentences
 
 
+def stray(words: str, known: str) -> str:
+    """A model sometimes drops one letter of another alphabet into an English sentence. Taken out, unless a source or the rep uses that alphabet."""
+    kind = lambda c: "LATIN" if not c.isalpha() else unicodedata.name(c, "LATIN").split()[0].split("-")[0]
+    fine = {kind(c) for c in known} | {"LATIN"}
+    odd = [c for c in words if kind(c) not in fine]
+    if not odd or len(odd) > len(words) * .1:  # A whole message in another language was asked for.
+        return words
+    return re.sub(r"\s+([.,;:?!])", r"\1", re.sub(r"\s{2,}", " ", "".join(" " if c in odd else c for c in words))).strip()
+
+
 def sources(hook: dict, seller: dict) -> dict[str, str]:
     out = {hook["id"]: " ".join(x for x in (hook["quote"], hook.get("extra", ""), hook["when"]) if x), **({"S1": seller["one_line"]} if seller["one_line"] else {})}
     for i, p in enumerate(seller["proofs"], 2):
@@ -143,6 +154,10 @@ async def write(brain, channel: str, person: dict, hook: dict, seller: dict, car
         r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care),
                             prompt(person, hook, change, before if attempt == 0 else best, problems), write=True)
         d = {"subject": r.subject.strip() if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
+        known = " ".join([*ctx["evidence"].values(), *ctx["known"]])
+        d["subject"] = stray(d["subject"], known)
+        for s in d["sentences"]:
+            s["text"] = stray(s["text"], known)
         checks = drafts.check(channel, d["subject"], d["sentences"], ctx)
         if not drafts.blocking(checks):
             say("A second reader is reading it as the recipient")
