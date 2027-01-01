@@ -21,6 +21,7 @@ DEFAULT = {
     ],
     "proofs": [],
     "never_say": [],
+    "rivals": ["Qualtrics", "Medallia", "SurveyMonkey", "Culture Amp", "Chattermill", "Thematic"],
     "weights": DEFAULT_WEIGHTS,
     "sample": True,
 }
@@ -37,6 +38,7 @@ HIRING = {
         {"id": "early_leavers", "name": "New people leaving soon after they start", "functions": ["people", "support", "operations", "retail"],
          "signals": ["turnover", "attrition", "retention", "onboarding", "wrong hire", "skills gap"]},
     ],
+    "rivals": ["HireVue", "SmartRecruiters", "Eightfold", "BrightHire"],
 }
 FINANCE = {
     "company": "Tallywright",
@@ -50,6 +52,7 @@ FINANCE = {
         {"id": "invoices", "name": "Chasing invoices and approvals by hand", "functions": ["finance", "operations"],
          "signals": ["invoices", "accounts payable", "accounts receivable", "approvals", "spreadsheets", "purchase orders", "supplier payments", "expenses"]},
     ],
+    "rivals": ["BlackLine", "Coupa", "FloQast", "Tipalti"],
 }
 SKIPPED = {"company": "", "sender": "", "one_line": "", "problems": []}
 READY = {"loopback": ("Feedback", DEFAULT), "hiring": ("Hiring", HIRING), "finance": ("Finance", FINANCE)}
@@ -62,7 +65,7 @@ def default() -> dict:
 def ready(sid: str) -> dict:
     """One of the made-up sellers, or nobody if the rep skipped the question."""
     s = copy.deepcopy(SKIPPED if sid == "none" else READY[sid][1])
-    return {"proofs": [], "never_say": [], "weights": copy.deepcopy(DEFAULT_WEIGHTS), "sample": sid != "none", **s, "id": sid}
+    return {"proofs": [], "never_say": [], "rivals": [], "style": [], "weights": copy.deepcopy(DEFAULT_WEIGHTS), "sample": sid != "none", **s, "id": sid}
 
 
 def opened(saved: dict | None) -> dict:
@@ -107,6 +110,7 @@ def clean(raw: dict) -> dict:
     out["problems"] = problems or out["problems"]
     out["proofs"] = [str(p).strip()[:240] for p in (raw.get("proofs") if isinstance(raw.get("proofs"), list) else []) if str(p).strip()][:5]
     out["never_say"] = [str(p).strip()[:60] for p in many(raw.get("never_say")) if str(p).strip()][:40]
+    out["rivals"] = [str(p).strip()[:60] for p in many(raw.get("rivals")) if len(str(p).strip()) > 1][:30]
     w = raw.get("weights") if isinstance(raw.get("weights"), dict) else {}
     for group, defaults in DEFAULT_WEIGHTS.items():
         if isinstance(defaults, dict):

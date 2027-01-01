@@ -10,6 +10,7 @@ import statistics
 import time
 import traceback
 from contextlib import asynccontextmanager
+from datetime import date
 from urllib.parse import unquote
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -20,7 +21,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from . import bulk, cases, config, db, engine, files, seller
 from .llm import AIProblem, ask
-from .rules import drafts, names, text
+from .rules import dates, drafts, names, text
 from .rules.score import DEFAULT_WEIGHTS, LEVELS
 from .shapes import SellerRead
 from .steps import draft as drafting
@@ -531,6 +532,19 @@ async def act(request: Request, rid: str, action: str, body: Act):
             engine.note(run, "You", "Dropped this prospect")
             db.save_run(run)
             return {"id": rid}
+        if opt["id"] == "hold":
+            on = dates.ago(-30, date.today())
+            title = f"On hold until {run['prospect']['name'].split()[0]} is back"
+            run.update(status="held", headline=title, next=None, watch={"on": on, "n": 1}, question={"kind": "on_hold", "title": title, "text": "Nothing gets written now. Everything found so far is kept in this run.", "options": [], "again": on})
+            engine.note(run, "You", "Put it on hold")
+            db.save_run(run)
+            return {"id": rid}
+        if opt["id"] == "back":
+            run["back"] = True
+            return go("proof", "Said they're back at work")
+        if opt["id"] == "go_on":
+            run["rival_ok"] = True
+            return go("proof", "Said they're no competitor")
         if opt["id"] == "allow":
             run["allowed"] = True
             return go("records", "Chose to go on in spite of the records")
@@ -634,7 +648,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
             parts = [p for p in re.split(r"(?<=[.!?])\s+", body.text.strip()) if p]
             lines = [{"text": t, "source": old.get(t) or (hook["id"] if len({w for w in re.findall(r"\w{5,}", t.lower())} & set(re.findall(r"\w{5,}", hook["quote"].lower()))) >= 2 else None)} for t in parts]
             subject = body.subject.strip() if drafts.CHANNELS[run["channel"]]["subject"] else ""
-            checks = drafts.check(run["channel"], subject, lines, drafting.context(run["person"], hook, s, run["care"], [], vouched=body.vouched))
+            checks = drafts.check(run["channel"], subject, lines, drafting.context(run["person"], hook, s, run["care"], [], vouched=body.vouched, around=engine.around_of(run)))
             if action == "check":
                 return {"checks": checks}
             changed = [l["text"] for l in lines] != [l["text"] for l in d["sentences"]] or subject != d["subject"]
@@ -697,7 +711,7 @@ def stats(request: Request):
         for h in r["hooks"]:
             if h["failed"]:
                 k = {"quote": "Words not on the page", "who": "Wrong person or company", "era": "From an earlier job", "date": "No date", "age": "Too old", "decent": "Bad news",
-                     "role": "Not about their job", "fit": "Doesn't lead to what you sell", "points": "Too weak"}[h["failed"]["gate"]]
+                     "role": "Not about their job", "fit": "Doesn't lead to what you sell", "language": "No translation", "points": "Too weak"}[h["failed"]["gate"]]
                 reasons[k] = reasons.get(k, 0) + 1
     secs = [r["working_ms"] / 1000 for r in drafted if r["working_ms"] and r["mode"] == "live"]
     return {"runs": len(runs), "waiting": len(by(*WAITING)), "approved": len(approved), "drafted": len(drafted),

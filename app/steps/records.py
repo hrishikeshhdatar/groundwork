@@ -10,6 +10,9 @@ def check(prospect: dict, contacts: list[dict], seller: dict) -> dict | None:
     """Returns what stands in the way, or None."""
     if names.same_company(prospect["company"], seller["company"]):
         return {"kind": "own_company", "title": f"{prospect['name']} works at your own company", "text": "There is nobody to win over here.", "can_go_on": False}
+    rival = next((r for r in seller.get("rivals", []) if names.same_company(r, prospect["company"])), None)
+    if rival:
+        return {"kind": "rival", "title": f"{prospect['company']} sells something like {seller['company']}", "text": "It's on your list of rivals. A message would show a competitor how you sell.", "can_go_on": True}
     for c in contacts:
         person = bool(c.get("name")) and names.same_name(c["name"], prospect["name"])
         company = bool(c.get("company")) and names.same_company(c["company"], prospect["company"])

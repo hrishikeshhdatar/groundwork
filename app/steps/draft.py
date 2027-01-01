@@ -105,7 +105,7 @@ def stray(words: str, known: str) -> str:
 
 
 def sources(hook: dict, seller: dict) -> dict[str, str]:
-    out = {hook["id"]: " ".join(x for x in (hook["quote"], hook.get("extra", ""), hook["when"]) if x), **({"S1": seller["one_line"]} if seller["one_line"] else {})}
+    out = {hook["id"]: " ".join(x for x in (hook["quote"], hook.get("english", ""), hook.get("extra", ""), hook["when"]) if x), **({"S1": seller["one_line"]} if seller["one_line"] else {})}
     for i, p in enumerate(seller["proofs"], 2):
         out[f"S{i}"] = p
     return out
@@ -131,7 +131,7 @@ def system(channel: str, seller: dict, care: dict | None) -> str:
 def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None) -> str:
     whose = {"own_words": "their own words", "they_discussed": "a talk or podcast they were on", "their_action": "something they did", "their_team": "their own team", "their_company": "their company"}[hook["kind"]]
     out = [f"To: {person['name']}, {person['role']} at {person['company']}",
-           f"Hook {hook['id']} ({whose}, {hook['when']})\nQuote: \"{hook['quote']}\"" + (f"\nTitle of the page: {hook['source_title']}" if hook.get("source_title") else "") + (f"\nCounted by code: {hook['extra']}" if hook.get("extra") else ""),
+           f"Hook {hook['id']} ({whose}, {hook['when']})\nQuote: \"{hook['quote']}\"" + (f"\nIt isn't in English. It means: {hook['english']}\nWrite in English. Say what they said in your own words, without quotation marks." if hook.get("english") else "") + (f"\nTitle of the page: {hook['source_title']}" if hook.get("source_title") else "") + (f"\nCounted by code: {hook['extra']}" if hook.get("extra") else ""),
            f"Why it matters to them: {hook['why']}", *([f"The problem it points to: {hook['problem']}"] if hook["problem"] else [])]
     if channel in ("email", "li_message", "followup"):
         out.append(f"If you guess, word it this time with “{opener(person['name'], channel)}” or something close to it.")
@@ -148,10 +148,21 @@ def show(d: dict) -> str:
     return (f"Subject: {d['subject']}\n" if d.get("subject") else "") + " ".join(s["text"] for s in d["sentences"])
 
 
-def context(person: dict, hook: dict, seller: dict, care: dict | None, extra: list[str], vouched=False) -> dict:
+def nearby(around: dict) -> str:
+    out = []
+    if around.get("uses"):
+        out.append(f"They already use {around['uses']['product']}, which does a similar job. Never name it or criticise it, and don't write as if they had nothing. Ask about the part that's still hard.")
+    if around.get("changed"):
+        out.append(f"Their company {around['changed']['what']} {around['changed']['when']}. Don't bring it up unless the hook is about it, and don't write as if nothing changed.")
+    return "\n\nKeep in mind\n" + "\n".join(f"- {x}" for x in out) if out else ""
+
+
+def context(person: dict, hook: dict, seller: dict, care: dict | None, extra: list[str], vouched=False, around: dict | None = None) -> dict:
+    around = around or {}
     return {"evidence": sources(hook, seller), "known": [person["name"], person["role"], person["company"], seller["company"], seller["sender"], hook.get("source_title", ""), *extra],
             "person": person, "seller": seller["company"], "own_words": [hook["id"]] if hook["said"] else [], "hook": hook["id"], "offer": seller["one_line"],
-            "avoid": care["avoid"] if care else [], "never_say": seller["never_say"], "vouched": vouched, "no_seller": not seller["one_line"]}
+            "avoid": care["avoid"] if care else [], "never_say": seller["never_say"], "vouched": vouched, "no_seller": not seller["one_line"], "translated": bool(hook.get("english")),
+            "rivals": [*seller.get("rivals", []), *([around["uses"]["product"]] if around.get("uses") else [])]}
 
 
 async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict, d: dict) -> list[dict]:
@@ -168,12 +179,12 @@ async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict,
     return out
 
 
-async def write(brain, channel: str, person: dict, hook: dict, seller: dict, care: dict | None, *, change="", before=None, say=lambda *a: None) -> dict:
+async def write(brain, channel: str, person: dict, hook: dict, seller: dict, care: dict | None, *, change="", before=None, say=lambda *a: None, around: dict | None = None) -> dict:
     """Write, check, read cold. One rewrite if something is wrong. What's still wrong is shown, never hidden."""
-    ctx = context(person, hook, seller, care, [change] if change else [])
+    ctx = context(person, hook, seller, care, [change] if change else [], around=around)
     best, problems = None, []
     for attempt in range(2):
-        r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care),
+        r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care) + nearby(around or {}),
                             prompt(channel, person, hook, change, before if attempt == 0 else best, problems), write=True)
         d = {"subject": r.subject.strip() if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
         known = " ".join([*ctx["evidence"].values(), *ctx["known"]])

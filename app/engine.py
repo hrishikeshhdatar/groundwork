@@ -7,7 +7,7 @@ from datetime import date
 
 from . import cases, config, db, seller
 from .llm import AIProblem, ask
-from .rules import dates, drafts, names
+from .rules import dates, drafts, names, situation
 from .rules.score import channel_for
 from .rules.text import around, without_steering
 from .sources import page as pages
@@ -260,7 +260,7 @@ async def _research(desk, run, say, brain):
         n = sum(d["kind"] == "pasted" for d in run["docs"].values()) + 1
         say("Reading only what you pasted. The rest is already done")
         new = store(run, [{"kind": "pasted", "url": "", "title": "What you pasted", "text": p["note"], "publisher": "You", "date": dates.iso(dates.find(p["note"])), "date_from": "your text", "key": f"N{n}"}], say, prefix="N")
-        found = await research.read(brain, person, new, s, today)
+        found = await research.read(brain, person, new, s, today, run.setdefault("tools", []))
         run["found"] = found + run.get("found", [])
         finish(run, "research", f"{len(found)} possible hooks in what you pasted")
         run["next"] = "proof"
@@ -304,7 +304,7 @@ async def _research(desk, run, say, brain):
         say(ads[0]["extra"].split(". ", 1)[1].rstrip(".") + " in their own team")
     if brain.can_read:
         say(f"Reading {len(kept)} documents")
-        found = await research.read(brain, person, kept, s, today)
+        found = await research.read(brain, person, kept, s, today, run.setdefault("tools", []))
     elif by_code:
         found = [{**by_code, "doc": "J1", "extra": ads[0]["extra"], "by_code": True}]
     run["found"] = found
@@ -321,6 +321,30 @@ async def _research(desk, run, say, brain):
 async def _proof(desk, run, say, brain):
     for d in run["docs"].values():
         d.setdefault("mentions", research.mentions(d, run["person"]))
+    p, s, today = run["person"], seller_of(desk, run), date.today()
+    gone = None if run.get("back") else situation.away(run["docs"], p["name"], p["company"], today, p.get("website", ""))
+    if gone:
+        first = p["name"].split()[0]
+        title = f"{p['name']} seems to be away right now"
+        run.update(status="question", headline=title, question={"kind": "away", "title": title, "text": "A recent source says they aren't at work at the moment. Why isn't repeated here, and no message should mention it. A message now would wait unread, or look careless.",
+                   "options": [{"id": "hold", "label": "Hold it, and look again later", "detail": f"{first} goes on your watch list"}, {"id": "back", "label": "They're back at work", "detail": "You know better than the source. This is written into the run's history."}]})
+        finish(run, "proof", "Away right now", "ask")
+        note(run, "Code", title)
+        return
+    makes, uses = situation.rivals(run.get("tools", []), run["docs"], s, p["company"], p.get("website", ""), today) if s["one_line"] else (None, None)
+    run["uses"] = uses
+    if makes and not run.get("rival_ok"):
+        title = f"{p['company']} seems to sell something like {s['company']}"
+        run.update(status="question", headline=title, question={"kind": "rival", "title": title, "text": f"“{makes['quote']}” ({makes['title']}, {makes['when']}). A message would show a competitor how you sell.",
+                   "options": [{"id": "go_on", "label": "They're no competitor, go on", "detail": "This is written into the run's history."}, identity.drop()]})
+        finish(run, "proof", "May be a competitor", "ask")
+        note(run, "Code", title)
+        return
+    run["changed"] = situation.deal(run["docs"], p["company"], p.get("website", ""), today)
+    if run["changed"]:
+        say(f"{p['company']} {run['changed']['what']} {run['changed']['when']}, so older company news no longer counts", "warn")
+    if uses:
+        say(f"They already use {uses['product']}, which does a similar job. The message won't pretend otherwise, and won't name it", "warn")
     hooks = research.judge(run["found"], run["docs"], run["person"], seller_of(desk, run), date.today())
     proof_gates = ("quote", "who", "era", "date", "age")
     for h in hooks:
@@ -329,13 +353,17 @@ async def _proof(desk, run, say, brain):
     ok = sum(all(g["ok"] for g in h["gates"] if g["key"] in proof_gates) for h in hooks)
     run["hooks"] = hooks
     run["care"] = research.bad_news(hooks, run["docs"], run["person"], date.today())
-    run["hooks"] = research.too_close(hooks, run["care"])
+    run["hooks"] = situation.before_the_deal(research.too_close(hooks, run["care"]), run["changed"])
     # The page texts have done their job. Only what's needed to show and re-check a quote is kept.
     for k, d in run["docs"].items():
         d["text"] = "\n…\n".join([around(h["quote"], d["text"], 700) for h in hooks if h["doc"] == k and h["quote"]][:4]) or d["text"][:400]
     run["checked_at"] = time.time()
     finish(run, "proof", f"{ok} of {len(hooks)} proven" if hooks else "Nothing to prove")
     run["next"] = "hook"
+
+
+def around_of(run: dict) -> dict:
+    return {"uses": run.get("uses"), "changed": run.get("changed")}
 
 
 def colleagues(desk: str, run: dict, days: int = 30) -> list[dict]:
@@ -422,7 +450,7 @@ async def _draft(desk, run, say, brain):
             run["shared"] = {"name": clash["name"], "avoided": False, "headline": hook["headline"]}
     say(f"Writing a {drafts.CHANNELS[ch]['label'].lower() if ch != 'li_note' and ch != 'li_message' else drafts.CHANNELS[ch]['label']} on one hook")
     change = run.pop("change", "")
-    d = await draft.write(brain, ch, run["person"], hook, s, run["care"], change=change, before=run["drafts"].get(ch), say=say)
+    d = await draft.write(brain, ch, run["person"], hook, s, run["care"], change=change, before=run["drafts"].get(ch), say=say, around=around_of(run))
     run["drafts"][ch] = d
     bad = [c for c in d["checks"] if not c["ok"]]
     finish(run, "draft", f"{len(d['checks']) - len(bad)} of {len(d['checks'])} checks passed" + (", after one rewrite" if d["rewrites"] else ""))

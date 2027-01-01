@@ -229,6 +229,11 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
     odd = stiff(sentences, ctx)
     add("natural", "Sounds like someone talking", odd, hard=False)
 
+    rival = next((r for r in ctx.get("rivals", []) if re.search(rf"(?<![\w-]){re.escape(r)}(?![\w-])", body, re.I)), None)
+    add("rival", "Doesn't name a rival product", f"It names “{rival}”. Talking about a rival starts an argument." if rival else None)
+    if ctx.get("translated"):
+        add("translated", "Translated words aren't shown as a quote", "Their words were translated, so they can't stand between quotation marks." if re.search(r"[“”\"«»„]", body) else None)
+
     loose = _BLANK.search(subject + " " + body) or _LINK.search(subject + " " + body)
     add("clean", "No links or unfilled blanks", f"Take out “{loose.group(0).strip()}”." if loose else None)
 

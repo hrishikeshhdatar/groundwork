@@ -1292,5 +1292,336 @@
    }
   },
   "seller": "hiring"
+ },
+ {
+  "id": "german",
+  "order": 10,
+  "made_up": true,
+  "situation": "German interview, and the company was just bought",
+  "expect": "Translates the quote and shows both, skips news from before the sale, and never names the rival they use",
+  "prospect": {
+   "name": "Jonas Weber",
+   "role": "Head of Customer Service",
+   "company": "Kellmann Versand",
+   "website": "kellmann-versand.example",
+   "note": ""
+  },
+  "team": {
+   "html": "<html><head><title>About Kellmann Versand</title></head><body><h1>Our leadership</h1><h3>Greta Kellmann</h3><p>Chief Executive Officer</p><h3>Jonas Weber</h3><p>Head of Customer Service</p></body></html>",
+   "url": "https://kellmann-versand.example/about"
+  },
+  "identity_docs": [
+   {
+    "key": "P1",
+    "kind": "article",
+    "url": "https://servicekongress.example/programm",
+    "title": "Service Kongress speakers",
+    "publisher": "Service Kongress",
+    "days_ago": 66,
+    "text": "Jonas Weber, Head of Customer Service at Kellmann Versand, opens the second day."
+   }
+  ],
+  "docs": [
+   {
+    "key": "D1",
+    "kind": "article",
+    "url": "https://handelsblick.example/weber",
+    "title": "Interview: Jonas Weber, Kellmann Versand",
+    "publisher": "Handelsblick",
+    "days_ago": 64,
+    "text": "Jonas Weber leitet den Kundenservice bei Kellmann Versand. Wir haben mit ihm über die Arbeit seines Teams gesprochen. „Jede Woche lesen wir hunderte Kommentare von Kunden, aber niemand kann sagen, welches Problem am häufigsten vorkommt“, sagt Weber. „Das ist für uns die wichtigste Aufgabe in diesem Jahr.“"
+   },
+   {
+    "key": "D2",
+    "kind": "article",
+    "url": "https://logistikpost.example/nordhaus",
+    "title": "Nordhaus Group acquires Kellmann Versand",
+    "publisher": "Logistik Post",
+    "days_ago": 38,
+    "text": "Nordhaus Group has bought the mail-order company Kellmann Versand. Both brands will stay for now."
+   },
+   {
+    "key": "D3",
+    "kind": "article",
+    "url": "https://logistikpost.example/kellmann-center",
+    "title": "Kellmann Versand plans a second service centre",
+    "publisher": "Logistik Post",
+    "days_ago": 120,
+    "text": "Kellmann Versand plans to open a second customer service centre because support tickets doubled in a year."
+   },
+   {
+    "key": "D4",
+    "kind": "article",
+    "url": "https://echolyt.example/kunden",
+    "title": "Customers of Echolyt",
+    "publisher": "Echolyt",
+    "days_ago": 200,
+    "text": "Kellmann Versand uses Echolyt to sort customer surveys by topic."
+   }
+  ],
+  "jobs": [],
+  "ai": {
+   "identity": {
+    "claims": [
+     {
+      "doc": "P1",
+      "status": "works_there",
+      "role": "Head of Customer Service",
+      "quote": "Jonas Weber, Head of Customer Service at Kellmann Versand"
+     }
+    ]
+   },
+   "research": {
+    "findings": [
+     {
+      "doc": "D1",
+      "quote": "Jede Woche lesen wir hunderte Kommentare von Kunden, aber niemand kann sagen, welches Problem am häufigsten vorkommt",
+      "kind": "own_words",
+      "headline": "Nobody can say which problem comes up most",
+      "functions": [
+       "support"
+      ],
+      "problem_id": "support_themes",
+      "problem_words": "",
+      "why": "They read the comments every week and still can't act on them",
+      "english": "Every week we read hundreds of comments from customers, but nobody can say which problem comes up most often."
+     },
+     {
+      "doc": "D3",
+      "quote": "Kellmann Versand plans to open a second customer service centre because support tickets doubled in a year",
+      "kind": "their_company",
+      "headline": "Plans a second service centre",
+      "functions": [
+       "support"
+      ],
+      "problem_id": "support_themes",
+      "problem_words": "support tickets",
+      "why": "More tickets land on their team"
+     },
+     {
+      "doc": "D2",
+      "quote": "Nordhaus Group has bought the mail-order company Kellmann Versand",
+      "kind": "their_company",
+      "headline": "Bought by Nordhaus Group",
+      "functions": [
+       "finance"
+      ],
+      "problem_id": "none",
+      "why": "Changes the whole company"
+     }
+    ],
+    "tools": [
+     {
+      "doc": "D4",
+      "quote": "Kellmann Versand uses Echolyt to sort customer surveys by topic",
+      "product": "Echolyt",
+      "relation": "uses"
+     }
+    ]
+   },
+   "draft:email": {
+    "subject": "hundreds of comments a week",
+    "sentences": [
+     {
+      "text": "You said your team reads hundreds of customer comments every week, and nobody can tell which problem comes up most.",
+      "source": "HOOK"
+     },
+     {
+      "text": "I'd guess the loudest complaint wins then, not the most common one.",
+      "source": null
+     },
+     {
+      "text": "Loopback reads comments like that and shows you which problem to fix first.",
+      "source": "S1"
+     },
+     {
+      "text": "Who decides today what gets fixed?",
+      "source": null
+     }
+    ]
+   },
+   "draft:li_note": {
+    "sentences": [
+     {
+      "text": "You said nobody can tell which customer problem comes up most. I work on that question and I'd like to connect.",
+      "source": "HOOK"
+     }
+    ]
+   },
+   "draft:li_message": {
+    "sentences": [
+     {
+      "text": "You said your team reads hundreds of customer comments a week, and nobody can tell which problem comes up most.",
+      "source": "HOOK"
+     },
+     {
+      "text": "We read what customers write and show what to fix first.",
+      "source": "S1"
+     },
+     {
+      "text": "Who decides today what gets fixed?",
+      "source": null
+     }
+    ]
+   },
+   "draft:call": {
+    "sentences": [
+     {
+      "text": "Hi, this is Aarav from Loopback.",
+      "source": "S1"
+     },
+     {
+      "text": "You said your team reads hundreds of customer comments a week, and nobody can tell which problem comes up most.",
+      "source": "HOOK"
+     },
+     {
+      "text": "How do you decide what gets fixed first?",
+      "source": null
+     }
+    ]
+   },
+   "cold": {
+    "could_go_to_anyone": false,
+    "reads_as": "homework",
+    "goes_too_far": null,
+    "fix": null
+   }
+  }
+ },
+ {
+  "id": "away",
+  "order": 11,
+  "made_up": true,
+  "situation": "Good reason, but they're away right now",
+  "expect": "Holds the message, doesn't say why they're away, and puts them on the watch list",
+  "prospect": {
+   "name": "Ingrid Falk",
+   "role": "Head of People",
+   "company": "Brightwater Foods",
+   "website": "brightwaterfoods.example",
+   "note": ""
+  },
+  "team": {
+   "html": "<html><head><title>Brightwater Foods team</title></head><body><h1>Our team</h1><h3>Per Aune</h3><p>Chief Executive Officer</p><h3>Ingrid Falk</h3><p>Head of People</p></body></html>",
+   "url": "https://brightwaterfoods.example/team"
+  },
+  "identity_docs": [
+   {
+    "key": "P1",
+    "kind": "article",
+    "url": "https://foodwork.example/falk",
+    "title": "How Brightwater Foods brings in new people",
+    "publisher": "Food Work",
+    "days_ago": 55,
+    "text": "Ingrid Falk is Head of People at Brightwater Foods. “Our people team gets the same questions in every onboarding, and we still can't see a pattern,” she says."
+   }
+  ],
+  "docs": [
+   {
+    "key": "D1",
+    "kind": "article",
+    "url": "https://foodwork.example/brightwater-team",
+    "title": "Brightwater Foods people team grows",
+    "publisher": "Food Work",
+    "days_ago": 12,
+    "text": "While Ingrid Falk is on leave, Tom Berg looks after the people team at Brightwater Foods."
+   }
+  ],
+  "jobs": [],
+  "ai": {
+   "identity": {
+    "claims": [
+     {
+      "doc": "P1",
+      "status": "works_there",
+      "role": "Head of People",
+      "quote": "Ingrid Falk is Head of People at Brightwater Foods"
+     }
+    ]
+   },
+   "research": {
+    "findings": [
+     {
+      "doc": "P1",
+      "quote": "Our people team gets the same questions in every onboarding, and we still can't see a pattern",
+      "kind": "own_words",
+      "headline": "The same questions in every onboarding",
+      "functions": [
+       "people"
+      ],
+      "problem_id": "employee_voice",
+      "problem_words": "onboarding",
+      "why": "They hear the questions and can't see the pattern"
+     }
+    ]
+   },
+   "draft:email": {
+    "subject": "the same onboarding questions",
+    "sentences": [
+     {
+      "text": "You said your people team gets the same questions in every onboarding and still can't see a pattern.",
+      "source": "HOOK"
+     },
+     {
+      "text": "I imagine each one gets a good answer, and nobody has time to count them.",
+      "source": null
+     },
+     {
+      "text": "Loopback reads questions like that and shows you what to fix first.",
+      "source": "S1"
+     },
+     {
+      "text": "Do they come in by chat, or in person?",
+      "source": null
+     }
+    ]
+   },
+   "draft:li_note": {
+    "sentences": [
+     {
+      "text": "You said your people team gets the same questions in every onboarding. I work on spotting those patterns and I'd like to connect.",
+      "source": "HOOK"
+     }
+    ]
+   },
+   "draft:li_message": {
+    "sentences": [
+     {
+      "text": "You said your people team gets the same questions in every onboarding.",
+      "source": "HOOK"
+     },
+     {
+      "text": "We read questions like that and show what to fix first.",
+      "source": "S1"
+     },
+     {
+      "text": "Do they come in by chat, or in person?",
+      "source": null
+     }
+    ]
+   },
+   "draft:call": {
+    "sentences": [
+     {
+      "text": "Hi, this is Aarav from Loopback.",
+      "source": "S1"
+     },
+     {
+      "text": "You said your people team gets the same questions in every onboarding.",
+      "source": "HOOK"
+     },
+     {
+      "text": "How do you keep track of them today?",
+      "source": null
+     }
+    ]
+   },
+   "cold": {
+    "could_go_to_anyone": false,
+    "reads_as": "homework",
+    "goes_too_far": null,
+    "fix": null
+   }
+  }
  }
 ]

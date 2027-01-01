@@ -49,10 +49,19 @@ class Found(BaseModel):
     earlier_job: bool = Field(False, description="True if it is about a job they had before this company")
     years_ago: bool = Field(False, description="True if it only tells how things were years ago")
     why: str = Field(description="Why it matters to this person now, in at most 20 plain words")
+    english: str = Field("", description="Only if the quote is in another language: what it says in plain English, adding nothing. Otherwise empty.")
+
+
+class Tool(BaseModel):
+    doc: str = Field(description="Id of the document")
+    quote: str = Field(description="8 to 40 words copied exactly from the document that show it")
+    product: str = Field(description="Name of the product, as written")
+    relation: Literal["uses", "makes"] = Field(description="uses: this company already uses a product that does the same job as ours. makes: this company sells such a product itself.")
 
 
 class ResearchRead(BaseModel):
     findings: list[Found]
+    tools: list[Tool] = Field(default_factory=list, description="Products that do the same job as ours and that this company uses or makes. Usually empty.")
 
 
 class Line(BaseModel):
