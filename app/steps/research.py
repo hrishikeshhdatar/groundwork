@@ -6,6 +6,7 @@ import asyncio
 import re
 from datetime import date
 
+from ..llm import AIProblem
 from ..rules import dates, names, sensitive, situation, text
 from ..rules.score import LEVELS, MAX_AGE, points
 from ..shapes import Found, ResearchRead
@@ -336,6 +337,16 @@ async def read(brain, person: dict, docs: dict[str, dict], seller: dict, today: 
     order = sorted(use, key=lambda k: (docs[k]["kind"] != "pasted", not names.names_person(docs[k]["text"], person["name"]), -(dates.parse(docs[k]["date"]) or date(2000, 1, 1)).toordinal()))
     keep = order[:12] + [k for k in order[12:] if docs[k]["kind"] == "jobs"]
     answer = await brain.ask("research", ResearchRead, system(seller), prompt(person, {k: docs[k] for k in keep}, today))
+    off = [f for f in answer.findings[:12] if f.doc in docs and not any(text.on_page(f.quote, docs[k]["text"]) for k in keep)]
+    if off and brain.run.get("ai") == "live":  # One slip in copying shouldn't cost a good hook. It gets one more try, and code checks the new words just as strictly.
+        mine = {f.doc: docs[f.doc] for f in off}
+        try:
+            second = await brain.ask("research", ResearchRead, system(seller), prompt(person, mine, today) + "\n\nEarlier you gave these quotes, but they aren't word for word in the text. A title doesn't count.\n" + "\n".join(f"- [{f.doc}] {f.quote}" for f in off)
+                                     + "\nGive the same findings again, each with a quote copied letter by letter from the text under its title. Leave out any that the text doesn't support.")
+            better = [f for f in second.findings if f.doc in mine and text.on_page(f.quote, docs[f.doc]["text"])]
+            answer.findings = [f for f in answer.findings if f not in off or f.doc not in {b.doc for b in better}] + [b for b in better if not any(b.quote == f.quote for f in answer.findings)]
+        except AIProblem:
+            pass
     out = []
     if tools is not None:
         tools += [t.model_dump() for t in answer.tools[:6]]

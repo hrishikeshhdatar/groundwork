@@ -169,3 +169,10 @@ def test_a_reprinted_article_keeps_its_real_age(web, world):
     web.post(f"/api/runs/{r['id']}/answer", json={"option": "vouch"})
     r = settle(web, r["id"])
     assert r["status"] == "held" and r["hooks"][0]["failed"]["gate"] == "age"
+
+
+def test_a_slip_in_copying_gets_one_more_try(web, world):
+    wrong = {**FOUND, "quote": "We kept on selling to a wrong audience for years"}
+    set_up(world, ResearchRead=[{"findings": [wrong]}, {"findings": [FOUND]}])
+    r = start(web)
+    assert r["status"] == "ready" and r["hooks"][0]["quote"] == FOUND["quote"] and len(r["hooks"]) == 1
