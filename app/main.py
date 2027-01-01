@@ -807,7 +807,7 @@ def stats(request: Request):
         for h in r["hooks"]:
             if h["failed"]:
                 k = {"quote": "Words not on the page", "who": "Wrong person or company", "era": "From an earlier job", "date": "No date", "age": "Too old", "decent": "Bad news",
-                     "role": "Not about their job", "fit": "Doesn't lead to what you sell", "language": "No translation", "points": "Too weak"}[h["failed"]["gate"]]
+                     "role": "Not about their job", "fit": "Doesn't lead to what you sell", "language": "No translation", "points": "Too weak", "link": "Too far from what you sell"}.get(h["failed"]["gate"], "Another check")
                 reasons[k] = reasons.get(k, 0) + 1
     sent = [d["reply"] for r in runs for d in r["drafts"].values() if d.get("reply")]
     count = lambda xs: {"sent": len(xs), "answered": sum(x["value"] in ("yes", "no") for x in xs), "yes": sum(x["value"] == "yes" for x in xs)}

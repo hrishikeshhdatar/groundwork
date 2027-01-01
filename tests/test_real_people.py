@@ -114,3 +114,13 @@ def test_reading_sixty_pages_is_not_finding_nothing(web, world):
     world["found"]["Jo Park"] = [{**world["found"]["Jo Park"][0], "url": f"https://site{i}.com/a", "title": f"Story {i}", "text": f"Acme CMO Jo Park {w}"} for i, w in enumerate(["opened a shop in Oslo on Monday with forty guests and a band.", "judged a baking contest for schools near the river last week.", "told students how her first job in print went, years before the web.", "walked the coast path for charity and raised money for boats."])]
     r = start(web)
     assert r["status"] == "held" and "were read" in r["question"]["text"] and "Nothing public" not in r["question"]["text"]
+
+
+def test_the_dashboard_survives_every_reason(web, world):
+    from tests.test_live import FOUND
+    set_up(world, LinkRead=[{"links": [{"id": "H1", "holds": False, "why": "It says nothing about feedback."}]}])
+    world["ai"]["ResearchRead"] = [{"findings": [{**FOUND, "problem_words": "", "quote": "Jo Park said the new beds are what she always wanted to build"}]}]
+    world["found"]["Jo Park"] = [{**world["found"]["Jo Park"][0], "text": world["found"]["Jo Park"][0]["text"] + " Jo Park said the new beds are what she always wanted to build."}]
+    start(web)
+    got = web.get("/api/stats")
+    assert got.status_code == 200 and ["Too far from what you sell", 1] in got.json()["turned_down"]
