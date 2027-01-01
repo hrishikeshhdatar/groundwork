@@ -111,6 +111,6 @@ def test_a_true_quote_with_a_far_fetched_link_gets_no_message(web, world):
 
 def test_reading_sixty_pages_is_not_finding_nothing(web, world):
     set_up(world, ResearchRead=[{"findings": []}])
-    world["found"]["Jo Park"] = [{**world["found"]["Jo Park"][0], "url": f"https://site{i}.com/a", "title": f"Story {i}"} for i in range(4)]
+    world["found"]["Jo Park"] = [{**world["found"]["Jo Park"][0], "url": f"https://site{i}.com/a", "title": f"Story {i}", "text": f"Acme CMO Jo Park {w}"} for i, w in enumerate(["opened a shop in Oslo on Monday with forty guests and a band.", "judged a baking contest for schools near the river last week.", "told students how her first job in print went, years before the web.", "walked the coast path for charity and raised money for boats."])]
     r = start(web)
     assert r["status"] == "held" and "were read" in r["question"]["text"] and "Nothing public" not in r["question"]["text"]
