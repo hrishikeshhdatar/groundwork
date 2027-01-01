@@ -260,6 +260,7 @@ def judge(findings: list[dict], docs: dict[str, dict], person: dict, seller: dic
         bad = f["sensitive"] if f["sensitive"] != "none" else sensitive.sensitive(f"{f['headline']}. {f['quote']}. {en}")
         personal = kind in ("own_words", "they_discussed", "their_action")
         other = someone_else(f, d, person)
+        loose = kind in ("own_words", "they_discussed") and d["kind"] == "article" and not (names.surname_in(text.around(f["quote"], d["text"], 700), person["name"]) or names.names_person(d["title"], person["name"]))  # On a long page their name can stand far from somebody else's words.
         site = names.site_of(person.get("website", ""))
         mixed = not personal and not pasted and d["kind"] != "jobs" and names.ordinary(person["company"]) and not seen["person"] and not (site and site in f"{d['url']} {d['text']}".lower())
         on_page = text.on_page(f["quote"], d["text"]) and (len(text.words(f["quote"])) >= 5 or len(f["quote"]) >= 14)
@@ -268,8 +269,8 @@ def judge(findings: list[dict], docs: dict[str, dict], person: dict, seller: dic
             ("quote", "The exact words are on the page", on_page and not left_out,
              "It's a question on the page, not a statement" if left_out == "?" else (f"The quote leaves out “{left_out}”, which changes what it says" if left_out else "These words aren't on the page")),
             ("who", "The page is about this person" if personal else "The page is about this company",
-             pasted or (seen["person"] or not personal) and seen["company"] and not other and not mixed,
-             f"The page gives these words to {other}" if other else f"This could be another company called {person['company']}" if mixed else f"The page doesn't put {person['name']} at {person['company']}" if personal else f"The page doesn't name {person['company']}"),
+             pasted or (seen["person"] or not personal) and seen["company"] and not other and not mixed and not loose,
+             f"The page gives these words to {other}" if other else f"This could be another company called {person['company']}" if mixed else f"The page doesn't say that these words are about {person['name']}" if loose and seen["person"] and seen["company"] else f"The page doesn't put {person['name']} at {person['company']}" if personal else f"The page doesn't name {person['company']}"),
             ("era", "From their current job", not f["earlier_job"] and not (start and days is not None and personal and dates.parse(d["date"]) and dates.parse(d["date"]) < start.replace(day=1)),
              "From an earlier job. Quoting it as today's view would be wrong"),
             ("date", "The date is known", days is not None and days >= -1, "No date, so nobody can say it's current"),

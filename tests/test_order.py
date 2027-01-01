@@ -72,3 +72,19 @@ def test_the_plain_version_needs_a_key_or_says_so(web):
         time.sleep(.05)
     got = web.post(f"/api/runs/{r['id']}/plain", json={})
     assert got.status_code in (200, 422, 503)
+
+
+def test_words_far_from_the_persons_name_arent_theirs():
+    from datetime import date
+    from app import seller
+    from app.rules import dates
+    from app.steps import research
+    q = "we read every support ticket by hand and never see the pattern"
+    far = f"Jo Park works at Acme. {'Other people said other things here. ' * 60} {q}. The end of a long page about Acme."
+    f = {"doc": "D1", "quote": q, "kind": "own_words", "headline": "Tickets by hand", "functions": ["marketing"], "problem_id": "support_themes", "problem_words": "support ticket", "sensitive": "none", "earlier_job": False, "years_ago": False, "why": "x"}
+    who = {"name": "Jo Park", "role": "CMO", "company": "Acme", "functions": ["marketing"], "website": "acme.com"}
+    def judge(text):
+        d = {"kind": "article", "url": "https://n.com", "title": "How teams work", "publisher": "N", "text": text, "date": dates.ago(20, date.today())}
+        return research.judge([f], {"D1": d}, who, seller.ready("loopback"), date.today())[0]
+    assert judge(far)["failed"]["gate"] == "who"
+    assert judge(f"{q}. — Jo Park, CMO, Acme")["failed"] is None
