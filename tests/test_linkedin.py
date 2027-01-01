@@ -122,3 +122,8 @@ def test_only_what_the_author_wrote_is_kept():
 def test_a_place_is_no_headline():
     p = linkedin.read_profile(d("https://linkedin.com/in/destraynor", "Des Traynor", "Des Traynor\nFin Dublin, County Dublin, Ireland, IE\nAbout\nIntercom"), "Des Traynor", "Intercom")
     assert p["headline"] == "Fin" or p["headline"] == "", p
+
+
+def test_a_copy_with_labels():
+    p = linkedin.read_profile(d("https://linkedin.com/in/jo", "Jo Park", "# Jo Park\nHeadline: Business Owner at Acme Current role: Business Owner Location: Pune\nExperience"), "Jo Park", "Acme")
+    assert p["headline"] == "Business Owner at Acme" and p["here"] and p["role"] == "Business Owner"

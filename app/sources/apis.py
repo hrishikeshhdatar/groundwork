@@ -30,7 +30,8 @@ async def search(query: str, *, topic="general", days: int | None = None, domain
         body["filter_by_published_date"] = True
     if domains:
         body["include_domains"] = domains
-    meter.add("searches", 2 if deep else 1)  # A deep search costs two.
+    meter.add("searches")
+    meter.add("credits", 2 if deep else 1)  # A deep search costs two.
     try:
         r = await net.client().post("https://api.tavily.com/search", json=body, headers={"Authorization": f"Bearer {config.TAVILY_KEY}"}, timeout=25)
         if r.status_code in (401, 403):

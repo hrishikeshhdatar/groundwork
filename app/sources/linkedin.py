@@ -84,6 +84,11 @@ def read_profile(d: dict, person: str, company: str, site: str = "") -> dict | N
     head = re.sub(r"^[#*\s]*" + re.escape(shown) + r"[\s#*|:,-]*", "", head.strip(), flags=re.I)
     head = re.sub(r"\s+", " ", head).strip(" #*-")
     headline = rest.strip() if " at " in rest and not (4 < len(head) <= 260 and len(head) > len(rest)) else (head if 4 < len(head) <= 260 else "") or rest.strip()
+    label = lambda k: next((m[1].strip(" #*|-") for m in [re.search(rf"\b{k}:\s*(.+?)(?=\s*\b(?:Headline|Current role|Current company|Company|Location|Connections|Followers|Summary|About|Experience|Education|Skills):|\n|$)", body[:1500])] if m), "")
+    if label("Headline"):  # Some copies come with labels.
+        headline = label("Headline")
+        if not jobs and label("Current role") and label("Current company"):
+            jobs = [(label("Current role"), label("Current company"))]
     headline = _PLACE.sub("", " " + headline).strip()
     role, at = jobs[0] if jobs else ("", "")
     if not jobs:
