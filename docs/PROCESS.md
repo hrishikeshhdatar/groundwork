@@ -51,6 +51,18 @@ flowchart TD
 
 **The oldest date wins.** A search engine's date can be the day a page was last touched. The page itself is asked too.
 
+**Away means wait.** If a recent page says the person is on leave, the run stops and asks. The reason is never shown. A later page about their return cancels it.
+
+**A sale of the company resets company news.** Only headlines count, and only if the company itself changes hands. Talks and rumours don't. Company and team news from before the sale is turned down. What the person said themselves still stands.
+
+**A rival product isn't a stop, a rival company is a question.** If they already use something similar, the message doesn't name it and doesn't act as if they had nothing. If they sell something similar, you decide.
+
+**Other languages keep the original.** The quote is checked in its own language. The translation is shown next to it, and translated words can't stand between quotation marks.
+
+**Two people at one company never get the same reason if another one passed.** On a list, the run that started later gives way.
+
+**Stiff writing gets a second try, not a stop.** Code looks for phrases nobody says, sentences over 26 words and lines pasted from a source. These are matters of taste, so they can't block a message.
+
 **Hooks are compared across levels.** A fresh team signal can beat an old podcast.
 
 | Level | Example | Oldest allowed |

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, model_validator
 
-from . import bulk, cases, config, db, engine, files, seller
+from . import bulk, cases, config, db, engine, files, marks, profile, seller
 from .llm import AIProblem, ask
 from .rules import dates, drafts, names, text
 from .rules.score import DEFAULT_WEIGHTS, LEVELS
@@ -172,7 +172,14 @@ def sold(did: str, sid: str = "") -> dict:
     s = seller.chosen(db.seller(did), sid)
     if not s:
         raise HTTPException(422, "Describe what you sell first, or choose another seller." if sid in ("", "own") else "That seller doesn't exist.")
-    return s
+    own = db.seller(did) or {}
+    return {**s, "style": own.get("style") or [], "learned": own.get("learned") or []}
+
+
+def keep_seller(did: str, **new) -> None:
+    """How the rep writes and what they turned down belong to the desk, whatever it sells."""
+    old = db.seller(did) or {}
+    db.save_seller(did, {**seller.opened(old), **{k: old[k] for k in ("style", "learned") if old.get(k)}, **new})
 
 
 def new_run(did: str, prospect: dict, channel: str, case: str | None = None, sells: dict | None = None, **more) -> dict:
@@ -232,7 +239,7 @@ def find(request: Request, rid: str) -> dict:
 def selling(did: str) -> dict:
     """Who can be chosen, who is, and the rep's own seller for the settings page."""
     saved = db.seller(did)
-    return {"sellers": seller.listed(saved), "pick": seller.opened(saved)["pick"], "seller": seller.opened(saved)["own"]}
+    return {"sellers": seller.listed(saved), "pick": seller.opened(saved)["pick"], "seller": seller.opened(saved)["own"], "style": (saved or {}).get("style") or [], "learned": (saved or {}).get("learned") or []}
 
 
 @app.get("/api/boot")
@@ -627,6 +634,32 @@ async def act(request: Request, rid: str, action: str, body: Act):
                 raise HTTPException(503, str(e))
             db.save_run(run)
         return {"id": rid}
+    if action in ("watch", "unwatch"):
+        if run["status"] != "held":
+            raise HTTPException(422, "Only people without a message can be watched.")
+        run["watch"] = {"on": (run.get("question") or {}).get("again") or dates.ago(-engine.WATCH_DAYS, date.today()), "n": 1} if action == "watch" else None
+        engine.note(run, "You", "Put them on the watch list" if action == "watch" else "Took them off the watch list")
+        db.save_run(run)
+        return {"id": rid}
+    if action == "look":  # The same search again, later. What was seen before is remembered, so news stands out.
+        if run["status"] != "held":
+            raise HTTPException(422, "This one isn't on hold.")
+        seen = [d["url"] for d in run["docs"].values() if d["url"]]
+        made = new_run(did, dict(run["prospect"]), "auto", run["case"], s, again_of=rid, vouched=run["vouched"], chosen=run.get("chosen", False),
+                       looked={"from": rid, "seen": seen, "at": run["created"], "n": (run.get("watch") or {}).get("n", 1)})
+        run["watch"] = None
+        engine.note(run, "You", "Looked again")
+        db.save_run(run)
+        return {"id": made["id"]}
+    if action == "reply":
+        ok = [c for c in engine.approved(run) if c == run["channel"]]
+        if body.value not in ("yes", "no", "none", "") or not ok:
+            raise HTTPException(422, "Approve the message first. Then say what came back.")
+        h = next(h for h in run["hooks"] if h["id"] == run["drafts"][run["channel"]]["hook"])
+        run["drafts"][run["channel"]]["reply"] = {"value": body.value, "at": time.time(), "kind": h["kind"]} if body.value else None
+        engine.note(run, "You", {"yes": "They answered, and they're interested", "no": "They answered, and it's a no", "none": "No answer came", "": "Took the answer back"}[body.value])
+        db.save_run(run)
+        return {"id": rid}
     if action == "pick":
         h = next((h for h in run["hooks"] if h["id"] == body.option and not h["failed"]), None)
         if not h:
@@ -680,6 +713,10 @@ async def act(request: Request, rid: str, action: str, body: Act):
     elif action == "reject":
         run.update(status="rejected", headline="Turned down" + (f": {body.text.strip()[:120]}" if body.text.strip() else ""), next=None)
         engine.note(run, "You", run["headline"])
+        why = body.text.strip()[:160]
+        if d and len(why.split()) >= 2:
+            old = (db.seller(did) or {}).get("learned") or []
+            keep_seller(did, learned=[*[x for x in old if x["text"].lower() != why.lower()], {"text": why, "at": time.time()}][-12:])
     elif action == "feedback":
         if body.value not in ("right", "wrong"):
             raise HTTPException(422, "Say right or wrong.")
@@ -713,13 +750,19 @@ def stats(request: Request):
                 k = {"quote": "Words not on the page", "who": "Wrong person or company", "era": "From an earlier job", "date": "No date", "age": "Too old", "decent": "Bad news",
                      "role": "Not about their job", "fit": "Doesn't lead to what you sell", "language": "No translation", "points": "Too weak"}[h["failed"]["gate"]]
                 reasons[k] = reasons.get(k, 0) + 1
+    sent = [d["reply"] for r in runs for d in r["drafts"].values() if d.get("reply")]
+    count = lambda xs: {"sent": len(xs), "answered": sum(x["value"] in ("yes", "no") for x in xs), "yes": sum(x["value"] == "yes" for x in xs)}
+    used = [r["used"] for r in drafted if r["mode"] == "live" and (r.get("used") or {}).get("searches")]
+    mid = lambda k: round(statistics.median(u.get(k, 0) for u in used)) if used else None
     secs = [r["working_ms"] / 1000 for r in drafted if r["working_ms"] and r["mode"] == "live"]
     return {"runs": len(runs), "waiting": len(by(*WAITING)), "approved": len(approved), "drafted": len(drafted),
             "unedited": sum(not any(r["drafts"][c].get("edited") for c in engine.approved(r)) for r in approved),
             "stopped": sum(r["status"] in ("stopped", "held") or r["steps"]["person"]["state"] in ("stopped", "ask") or r["steps"]["hook"]["state"] == "stopped" or bool(r.get("vouched") or r.get("chosen")) for r in done), "done": len(done),
             "seconds": round(statistics.median(secs), 1) if secs else None, "timed": len(secs), "hooks": sum(len(r["hooks"]) for r in runs), "turned_down": sorted(reasons.items(), key=lambda x: -x[1]),
             "identity": {"confirmed": len(sure), "checked": sum(bool(r.get("feedback")) for r in sure), "wrong": sum(r.get("feedback") == "wrong" for r in sure)},
-            "live": sum(r["mode"] == "live" for r in runs)}
+            "live": sum(r["mode"] == "live" for r in runs),
+            "used": {"searches": mid("searches"), "ai": mid("ai"), "tokens": mid("tokens")} if used else None,
+            "replies": {**count(sent), "by": [{"kind": LEVELS[k][1], **count([x for x in sent if x["kind"] == k])} for k in LEVELS if any(x["kind"] == k for x in sent)]}}
 
 
 @app.get("/api/export.csv")
@@ -766,7 +809,7 @@ async def put_seller(request: Request):
     if not isinstance(raw, dict):
         raise HTTPException(422, "Nothing to save.")
     if raw.get("reset"):
-        db.save_seller(request.state.desk, {"pick": "loopback", "own": None})
+        keep_seller(request.state.desk, pick="loopback", own=None)
         return seller.default()
     for k, say in (("company", "Add the name of your product or company."), ("one_line", "Say in one sentence what it does."), ("sender", "Add who signs the messages.")):
         if not str(raw.get(k) or "").strip():
@@ -774,15 +817,63 @@ async def put_seller(request: Request):
     if not any(isinstance(p, dict) and str(p.get("name") or "").strip() for p in (raw.get("problems") if isinstance(raw.get("problems"), list) else [])):
         raise HTTPException(422, "Add at least one problem you solve. Reasons to write are judged against it.")
     s = seller.clean(raw)
-    db.save_seller(request.state.desk, {"pick": "own", "own": s})
+    keep_seller(request.state.desk, pick="own", own=s)
     return s
+
+
+class Style(Clean):
+    style: list[str] | None = Field(None, max_length=8)
+    forget: int | None = None
+
+
+@app.put("/api/style")
+def put_style(request: Request, body: Style):
+    did = request.state.desk
+    if body.style is not None:
+        keep_seller(did, style=[x.strip()[:1200] for x in body.style if len(x.split()) >= 8][:5])
+    if body.forget is not None:
+        old = (db.seller(did) or {}).get("learned") or []
+        keep_seller(did, learned=[x for i, x in enumerate(old) if i != body.forget])
+    return selling(did)
+
+
+@app.get("/api/watch")
+def watching(request: Request):
+    """People with no good reason to write yet, and people who are away. The ones whose day has come first."""
+    today = date.today().isoformat()
+    rows = [{**brief(r), "on": r["watch"]["on"], "due": r["watch"]["on"] <= today, "why": (r.get("question") or {}).get("title") or r["headline"]} for r in db.runs(request.state.desk, 1000) if r["status"] == "held" and r.get("watch")]
+    return sorted(rows, key=lambda x: x["on"])
+
+
+@app.get("/api/marks")
+def accuracy():
+    return marks.score()
+
+
+@app.post("/api/profile")
+async def read_profile(request: Request):
+    """A profile the rep saved from LinkedIn. The file isn't stored."""
+    if int(request.headers.get("content-length") or 0) > files.MOST_BYTES:
+        raise HTTPException(413, "This file is too big. The most is 4 MB.")
+    data = await request.body()
+    try:
+        async with asyncio.timeout(40):
+            got = profile.read(text.plain(await asyncio.to_thread(files.plain_pdf, data)))
+    except files.CantRead as e:
+        raise HTTPException(422, str(e))
+    except Exception:
+        traceback.print_exc()
+        raise HTTPException(422, "This file can't be opened. Save the profile again and try once more.")
+    if not got:
+        raise HTTPException(422, "This doesn't look like a LinkedIn profile. On the profile, choose More, then Save to PDF, and add that file.")
+    return got
 
 
 @app.post("/api/seller/pick")
 def pick_seller(request: Request, body: Act):
     did = request.state.desk
     sold(did, body.value or "?")
-    db.save_seller(did, {**seller.opened(db.seller(did)), "pick": body.value})
+    keep_seller(did, pick=body.value)
     return selling(did)
 
 

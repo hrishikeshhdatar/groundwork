@@ -93,7 +93,7 @@ def own_address(site: str, company: str) -> bool:
 
 
 def same_company(a: str, b: str) -> bool:
-    x, y = company_key(a).replace(" ", ""), company_key(b).replace(" ", "")
+    x, y = company_key(fold(a)).replace(" ", ""), company_key(fold(b)).replace(" ", "")
     return bool(x) and x == y
 
 

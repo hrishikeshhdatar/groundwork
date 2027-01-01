@@ -109,6 +109,7 @@ def stiff(sentences: list[dict], ctx: dict) -> str | None:
     return None
 
 
+_CLIENT = re.compile(r"\b(?:(?:solved|fixed|did|tackled|cut|handled) (?:this|it|that|\S+ \S+) with us|(?:use|uses|used|chose|trust|trusts|picked) us|teams like yours (?:use|trust|save|cut)|(?:companies|customers|clients|firms) (?:already )?(?:use|trust|love|work with) us)\b", re.I)
 _PRAISE = re.compile(r"\b(?:impress\w+|admir\w+|inspir\w+|congrat\w+|love (?:what|how)|loved? your|great work|amazing|incredible|outstanding|remarkable|exciting|keep up|kudos|leader in|thought leader)\b", re.I)
 
 
@@ -162,6 +163,8 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
         missing = sorted(_figures(re.sub(r"\b\w+ (?:days?|weeks?|months?) ago\b", " ", s["text"])) - figures)
         missing += sorted(_amounts(s["text"]) - amounts)
         missing += [n for n in _names(s["text"]) if squash(n) not in flat]
+        if not missing and not re.match(r"S[2-9]", src or "") and "?" not in s["text"] and _CLIENT.search(s["text"]):  # “Globex solved this with us” is a customer story, and only a proven result may tell one.
+            missing = [s["text"]]
         if missing and not ctx.get("vouched"):
             problem = f"“{missing[0]}” isn't in any source."
             break

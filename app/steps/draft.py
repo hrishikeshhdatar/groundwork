@@ -10,10 +10,10 @@ from ..shapes import ColdRead, DraftWritten, PlainEmail
 
 SHAPES = {
     "email": """A first email, 50 to 80 words, four short sentences.
-1. What they said or did, in your own short words. If these are their words, start with "You said" or "You talked about". Keep one telling word of theirs, not the whole sentence.
+1. What they said or did, in your own short words. If these are their words, start with "You said" or "You talked about". Keep one telling word of theirs, not the whole sentence. Name the thing so it makes sense to someone who hasn't seen the page: “your old HR model”, not “your model”.
 2. A guess about one small, concrete thing this leaves hard in an ordinary week.
 3. What we do about exactly that, said the way you'd tell a friend. Don't copy S1. Use plain words for the part of it that fits here, and claim nothing S1 doesn't say.
-4. One question about sentence 1 that they could answer from their phone in five words.
+4. One question about how they handle it now, that they could answer from their phone in five words. The answer should tell you something, so don't ask when it started or if it's true.
 Subject: 2 to 6 words, lower case is fine, the way a colleague would type it.
 
 An example for another product and person. Learn the tone, copy nothing
@@ -111,6 +111,13 @@ def sources(hook: dict, seller: dict) -> dict[str, str]:
     return out
 
 
+def lessons(learned: list[dict]) -> str:
+    """Why this rep turned earlier messages down."""
+    if not learned:
+        return ""
+    return "\n\nWhy this rep turned down earlier messages. Use what's about the writing and skip the rest. The rules above still count.\n" + "\n".join(f"- {x['text']}" for x in learned[-6:])
+
+
 def voice(samples: list[str]) -> str:
     """How this rep writes, from messages they pasted. Only the manner is taken over."""
     if not samples:
@@ -124,7 +131,7 @@ def system(channel: str, seller: dict, care: dict | None) -> str:
                          shape=NO_PITCH.get(channel, SHAPES[channel]) if skipped else SHAPES[channel],
                          proofs="Never write “we”, “us” or “our”. Offer nothing, and don't hint at a product. The rep adds that." if skipped else
                          "\n".join(f"S{i}: {p}" for i, p in enumerate(seller["proofs"], 2)) or "We have no proven results to mention. Claim none.",
-                         style=voice(seller.get("style") or []), never="; ".join(drafts.WORN_OUT[:14] + seller["never_say"]),
+                         style=voice(seller.get("style") or []) + lessons(seller.get("learned") or []), never="; ".join(drafts.WORN_OUT[:14] + seller["never_say"]),
                          care=("- There is hard news at their company: " + ", ".join(n["what"].lower() for n in care["news"]) + ". Don't mention or hint at it, and don't use these words: " + ", ".join(care["avoid"]) + ".") if care else "")
 
 

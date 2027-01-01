@@ -5,7 +5,7 @@ import re
 from datetime import date
 from urllib.parse import quote
 
-from .. import config
+from .. import config, meter
 from ..rules import dates, names
 from . import net
 
@@ -30,6 +30,7 @@ async def search(query: str, *, topic="general", days: int | None = None, domain
         body["filter_by_published_date"] = True
     if domains:
         body["include_domains"] = domains
+    meter.add("searches")
     try:
         r = await net.client().post("https://api.tavily.com/search", json=body, headers={"Authorization": f"Bearer {config.TAVILY_KEY}"}, timeout=25)
         if r.status_code in (401, 403):

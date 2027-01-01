@@ -337,3 +337,31 @@ def as_csv(text: str) -> list[list[str]]:
     head = text.split("\n", 1)[0]
     mark = max("\t;|,", key=lambda m: (head.count(m), m == "\t"))  # Excel in much of Europe writes semicolons, and a pasted sheet has tabs.
     return list(csv.reader(io.StringIO(text), delimiter=mark))
+
+
+def plain_pdf(data: bytes) -> str:
+    """The text of a PDF with a side column, one column after the other. LinkedIn's own profile PDF looks like that."""
+    import pdfplumber
+    if b"%PDF-" not in data[:1024]:
+        raise CantRead("This isn't a PDF. On the LinkedIn profile, choose More, then Save to PDF.")
+    try:
+        pdf = pdfplumber.open(io.BytesIO(data))
+        side, rest = [], []
+        for page in pdf.pages[:12]:
+            words = page.extract_words(x_tolerance_ratio=0.15)
+            cut = None
+            for x in range(int(page.width * .2), int(page.width * .5), 4):  # An empty strip from top to bottom, with words on both sides.
+                left = sum(w["x1"] <= x for w in words)
+                if left > 2 and len(words) - left > 2 and not any(w["x0"] < x + 4 and w["x1"] > x for w in words):
+                    cut = x + 2
+                    break
+            if cut:
+                side.append(page.crop((0, 0, cut, page.height)).extract_text(x_tolerance_ratio=0.15) or "")
+                rest.append(page.crop((cut, 0, page.width, page.height)).extract_text(x_tolerance_ratio=0.15) or "")
+            else:
+                rest.append(page.extract_text(x_tolerance_ratio=0.15) or "")
+        return "\n".join(side + rest)
+    except CantRead:
+        raise
+    except Exception:
+        raise CantRead("This PDF can't be opened. Save the profile again and try once more.")

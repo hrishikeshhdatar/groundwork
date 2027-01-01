@@ -7,7 +7,7 @@ import time
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from . import config
+from . import config, meter
 from .sources.net import client
 
 
@@ -37,6 +37,8 @@ async def _gemini(system: str, prompt: str, model: str) -> str:
         return await _gemini(system, prompt, model)
     if r.status_code >= 400:
         raise httpx.HTTPStatusError(r.text[:300], request=r.request, response=r)
+    u = r.json().get("usageMetadata") or {}
+    meter.add("tokens", int(u.get("totalTokenCount") or 0))
     parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
     return "".join(p.get("text", "") for p in parts if not p.get("thought"))
 
@@ -47,6 +49,7 @@ async def _openai(system: str, prompt: str, model: str) -> str:
                                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]})
     if r.status_code >= 400:
         raise httpx.HTTPStatusError(r.text[:300], request=r.request, response=r)
+    meter.add("tokens", int((r.json().get("usage") or {}).get("total_tokens") or 0))
     return r.json()["choices"][0]["message"]["content"]
 
 
@@ -114,7 +117,9 @@ async def ask(shape: type[BaseModel], system: str, prompt: str, *, write: bool =
         wait, begun, how = 2, time.time(), "ok"
         try:
             text, model = await _first(choices, at, system, prompt + problem, SLOW[write])
-            return shape.model_validate_json(_json(text))
+            out = shape.model_validate_json(_json(text))
+            meter.add("ai")
+            return out
         except ValidationError as e:
             first = e.errors()[0]
             problem = f"\n\nYour last answer didn't fit the schema: {first['msg']} at {first['loc']}. Answer again with valid JSON only."

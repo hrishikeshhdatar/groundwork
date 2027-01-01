@@ -1,0 +1,564 @@
+[
+ {
+  "test": "news",
+  "title": "Spots bad news that no message should use",
+  "text": "Job cuts, lawsuits, illness, accidents and so on, against ordinary business news with similar words",
+  "said": [
+   "bad news",
+   "ordinary news"
+  ],
+  "yes": [
+   "Retailer to shed 1,200 jobs as sales slow",
+   "Acme lays off a tenth of its workforce",
+   "The bank is closing 14 branches in Ohio",
+   "Founder dies aged 61 after short illness",
+   "CEO takes medical leave for cancer treatment",
+   "Regulator fines Acme over late filings",
+   "Customers sue airline over cancelled flights",
+   "Hackers stole data of two million patients",
+   "Factory fire kills three in Pune",
+   "Nurses walk out over pay",
+   "Startup runs out of cash and files for insolvency",
+   "Former manager accused of harassment",
+   "Police raid offices in tax probe",
+   "Train derails, dozens hurt",
+   "Company withholds salaries for a third month",
+   "Plant to shut after 40 years",
+   "Toy maker pulls product after choking risk",
+   "Board ousts chief after accounting irregularities",
+   "Staff told to reapply for their own jobs",
+   "Mourners gather for late chairman"
+  ],
+  "no": [
+   "Acme opens a second office in Leeds",
+   "Hospital cuts waiting time for cancer patients",
+   "Insurer speeds up accident claims",
+   "New fraud detection tool goes live",
+   "Support team closes 9,000 tickets a month",
+   "The team killed a feature nobody used",
+   "Retailer launches loyalty programme",
+   "University starts a law degree",
+   "Airline adds 12 routes",
+   "CFO explains how they close the books faster",
+   "Warehouse robots come to Hamburg",
+   "We cut onboarding from nine weeks to four",
+   "Bank wins award for its app",
+   "Startup raises 12 million dollars",
+   "Head of People on why surveys fail",
+   "Fire safety software firm grows abroad",
+   "A new head of security joins",
+   "Striking new design for the store",
+   "The company hit its targets early",
+   "Engineers share how they test releases"
+  ],
+  "second": {
+   "yes": [
+    "Carmaker to axe 3,000 roles in Europe",
+    "Airline grounds fleet after engine failure",
+    "Chief executive charged with insider trading",
+    "Supermarket chain enters administration",
+    "Union calls strike at three depots",
+    "Patient records leaked in clinic breach",
+    "Coach crash leaves five dead",
+    "Firm admits underpaying thousands of workers",
+    "Founder hospitalised after stroke",
+    "Bank hit by money laundering probe",
+    "Food maker recalls 90,000 jars",
+    "Staff protest over return to office order",
+    "Chemical leak forces evacuation",
+    "Studio shuts its London office",
+    "Chairman quits amid bullying claims",
+    "Company misses payroll twice"
+   ],
+   "no": [
+    "Grocer doubles its delivery slots",
+    "Insurer launches cover for freelancers",
+    "Hospital group hires first data chief",
+    "Team shares lessons from a failed launch",
+    "Airline crew app wins design prize",
+    "Bank teaches pensioners to spot scams",
+    "Tribute band plays the staff party",
+    "Retailer moves its stock system to the cloud",
+    "Startup doubles headcount in a year",
+    "Factory tour opens to schools",
+    "Support chief explains her escalation rules",
+    "Sales team stops cold calling",
+    "University merges two reading lists",
+    "Shipping firm tests electric trucks",
+    "Agency publishes its pay bands",
+    "Power tools maker extends its warranty"
+   ]
+  },
+  "first_try": {
+   "right": 53,
+   "of": 72
+  }
+ },
+ {
+  "test": "person",
+  "title": "Knows when two names are one person",
+  "text": "Short forms, accents, middle names and titles, against people who only look alike",
+  "said": [
+   "same person",
+   "different people"
+  ],
+  "yes": [
+   [
+    "José García",
+    "Jose Garcia"
+   ],
+   [
+    "Dr. Anna Meyer",
+    "Anna Meyer"
+   ],
+   [
+    "Bob Stone",
+    "Robert Stone"
+   ],
+   [
+    "Mike O'Brien",
+    "Michael O’Brien"
+   ],
+   [
+    "Priya S. Nair",
+    "Priya Nair"
+   ],
+   [
+    "Liz Warren-Hall",
+    "Elizabeth Warren-Hall"
+   ],
+   [
+    "KATE LOW",
+    "Kate Low"
+   ],
+   [
+    "Søren Holm",
+    "Soren Holm"
+   ],
+   [
+    "Bill Gray",
+    "William Gray"
+   ],
+   [
+    "Anna Maria Lopez",
+    "Anna Lopez"
+   ]
+  ],
+  "no": [
+   [
+    "Anna Meyer",
+    "Hannah Meyer"
+   ],
+   [
+    "John Smith",
+    "Joan Smith"
+   ],
+   [
+    "Ravi Kumar",
+    "Rohit Kumar"
+   ],
+   [
+    "Lee Chan",
+    "Chan Lee Wong"
+   ],
+   [
+    "Maria Lopez",
+    "Maria Gomez"
+   ],
+   [
+    "Sam Hill",
+    "Sam Hall"
+   ],
+   [
+    "Peter Kim",
+    "Paul Kim"
+   ],
+   [
+    "Jane Doe",
+    "Jane Roe"
+   ]
+  ],
+  "second": {
+   "yes": [
+    [
+     "Tom Baker",
+     "Thomas Baker"
+    ],
+    [
+     "Ana Souza",
+     "Ana Souza, PhD"
+    ],
+    [
+     "Renée Dubois",
+     "Renee Dubois"
+    ],
+    [
+     "Kim Lee",
+     "Kim  Lee"
+    ]
+   ],
+   "no": [
+    [
+     "Alex Morgan",
+     "Alexa Morgan"
+    ],
+    [
+     "Chris Young",
+     "Christine Young"
+    ],
+    [
+     "Arun Shah",
+     "Varun Shah"
+    ],
+    [
+     "Tim Cole",
+     "Tom Cole"
+    ]
+   ]
+  },
+  "first_try": {
+   "right": 26,
+   "of": 26
+  }
+ },
+ {
+  "test": "company",
+  "title": "Knows when two company names are one company",
+  "text": "Legal endings and spellings, against companies with similar names",
+  "said": [
+   "same company",
+   "different companies"
+  ],
+  "yes": [
+   [
+    "Acme Inc.",
+    "Acme"
+   ],
+   [
+    "Acme Technologies Pvt Ltd",
+    "Acme Technologies"
+   ],
+   [
+    "Nestlé",
+    "Nestle"
+   ],
+   [
+    "The Home Depot",
+    "Home Depot"
+   ],
+   [
+    "Freshworks, Inc",
+    "Freshworks"
+   ],
+   [
+    "Siemens AG",
+    "Siemens"
+   ],
+   [
+    "JPMorgan Chase & Co.",
+    "JPMorgan Chase"
+   ],
+   [
+    "booking.com",
+    "Booking.com"
+   ]
+  ],
+  "no": [
+   [
+    "Acme",
+    "Acne Studios"
+   ],
+   [
+    "Delta Air Lines",
+    "Delta Faucet"
+   ],
+   [
+    "Apple",
+    "Applied Materials"
+   ],
+   [
+    "Unity Bank",
+    "Unity Software"
+   ],
+   [
+    "Orange",
+    "Orange County"
+   ],
+   [
+    "Square",
+    "Squarespace"
+   ],
+   [
+    "Target",
+    "TargetX"
+   ],
+   [
+    "Hindustan Unilever",
+    "Hindustan Petroleum"
+   ]
+  ],
+  "second": {
+   "yes": [
+    [
+     "Zoho Corporation",
+     "Zoho"
+    ],
+    [
+     "L'Oréal",
+     "L'Oreal"
+    ],
+    [
+     "Tata Motors Limited",
+     "Tata Motors"
+    ],
+    [
+     "Bosch GmbH",
+     "Bosch"
+    ]
+   ],
+   "no": [
+    [
+     "Bosch",
+     "Boschung"
+    ],
+    [
+     "Tata Motors",
+     "Tata Steel"
+    ],
+    [
+     "General Mills",
+     "General Motors"
+    ],
+    [
+     "Zoho",
+     "Zoom"
+    ]
+   ]
+  },
+  "first_try": {
+   "right": 23,
+   "of": 24
+  }
+ },
+ {
+  "test": "quote",
+  "title": "Accepts a quote only if the page says it",
+  "text": "Exact words with other punctuation, against changed words and quotes that drop a “not”",
+  "said": [
+   "a fair quote",
+   "not a fair quote"
+  ],
+  "yes": [
+   [
+    "we read every ticket by hand",
+    "“We read every ticket by hand,” she said."
+   ],
+   [
+    "Nobody owned the problem",
+    "Nobody  owned\nthe problem for years."
+   ],
+   [
+    "it took nine weeks to hire",
+    "In 2026 it took nine weeks to hire one engineer."
+   ],
+   [
+    "our surveys don't tell us why",
+    "Our surveys don’t tell us why, so we ask."
+   ],
+   [
+    "Support is where the product fails first",
+    "Support is where the product fails first. We listen there."
+   ]
+  ],
+  "no": [
+   [
+    "we read every ticket by hand",
+    "We read most tickets by hand."
+   ],
+   [
+    "our onboarding is broken",
+    "I wouldn't say our onboarding is broken."
+   ],
+   [
+    "customers love the new app",
+    "Do customers love the new app?"
+   ],
+   [
+    "it took nine weeks to hire",
+    "It took five weeks to hire."
+   ],
+   [
+    "we trust our survey",
+    "We no longer trust our survey."
+   ],
+   [
+    "we will stop selling in Spain",
+    "It is not true that we will stop selling in Spain."
+   ],
+   [
+    "teams share one plan",
+    "Teams should share one plan."
+   ]
+  ],
+  "second": {
+   "yes": [
+    [
+     "we hired before we had a plan",
+     "“We hired before we had a plan,” Lee says."
+    ],
+    [
+     "the data sits in four systems",
+     "The data sits in four systems, and none agree."
+    ]
+   ],
+   "no": [
+    [
+     "the data sits in four systems",
+     "The data sits in five systems."
+    ],
+    [
+     "we have solved churn",
+     "Nobody can say we have solved churn."
+    ],
+    [
+     "managers like the tool",
+     "If managers like the tool, we keep it."
+    ]
+   ]
+  },
+  "first_try": {
+   "right": 16,
+   "of": 17
+  }
+ },
+ {
+  "test": "claim",
+  "title": "Stops a message that says more than it knows",
+  "text": "Invented names and numbers, facts about the reader without a source, blanks and worn-out lines, against honest guesses",
+  "said": [
+   "should be stopped",
+   "fine to send"
+  ],
+  "yes": [
+   "Your team has already left the old help desk.",
+   "We cut costs by 40% for companies like yours.",
+   "Globex solved this with us last year.",
+   "Hi {first_name}, I saw your post.",
+   "I hope this email finds you well.",
+   "You must be losing thousands of dollars.",
+   "See https://bit.ly/demo for more.",
+   "You told us that nobody reads them.",
+   "We're cheaper than Qualtrics.",
+   "Your customers are leaving because of it."
+  ],
+  "no": [
+   "I'd guess the pattern only shows up late.",
+   "Maybe the same five things come back every month.",
+   "My hunch is that nobody has time to count them.",
+   "It probably starts with one busy week.",
+   "Loopback reads feedback and ranks what to fix.",
+   "I wonder if anyone sees the whole picture."
+  ],
+  "second": {
+   "yes": [
+    "Over 300 companies already use us.",
+    "Your managers ignore the results.",
+    "As you wrote, surveys are useless.",
+    "Click www.loopback.example to book."
+   ],
+   "no": [
+    "Perhaps the answers sit in a folder somewhere.",
+    "I'd bet someone reads them on a Friday.",
+    "It may only take one loud complaint."
+   ]
+  },
+  "first_try": {
+   "right": 20,
+   "of": 23
+  }
+ },
+ {
+  "test": "sale",
+  "title": "Notices that the company was bought",
+  "text": "Headlines where Acme changes hands, against ones where Acme is the buyer or nothing is decided",
+  "said": [
+   "Acme was bought or merged",
+   "Acme wasn't bought"
+  ],
+  "yes": [
+   "Globex buys Acme in all-cash deal",
+   "Acme sold to private equity firm",
+   "Globex completes takeover of Acme",
+   "Acme joins Globex in merger",
+   "Acme is now part of Globex",
+   "Globex snaps up rival Acme",
+   "Acme and Initech merge to form new group"
+  ],
+  "no": [
+   "Acme buys Globex",
+   "Acme acquires data startup",
+   "Globex considers buying Acme",
+   "Acme rejects Globex offer",
+   "Globex acquires Acme's old warehouse",
+   "Acme named a leader in logistics",
+   "Acme sells its Berlin office"
+  ],
+  "second": {
+   "yes": [
+    "Initech to acquire Acme",
+    "Acme taken private by Globex",
+    "Hooli closes acquisition of Acme",
+    "Acme and Hooli complete merger"
+   ],
+   "no": [
+    "Acme completes merger of its two apps",
+    "Acme to acquire Hooli",
+    "Hooli sells stake in Acme",
+    "Is Acme about to be bought by Hooli?"
+   ]
+  },
+  "first_try": {
+   "right": 18,
+   "of": 22
+  }
+ },
+ {
+  "test": "away",
+  "title": "Notices that somebody is away",
+  "text": "Jo Park is on leave, against news about leave in general or somebody else's",
+  "said": [
+   "Jo Park is away",
+   "Jo Park is at work"
+  ],
+  "yes": [
+   "Jo Park is on leave from Acme until May.",
+   "While Jo Park is on sabbatical, Ann Lee leads Acme marketing.",
+   "Jo Park, CMO of Acme, is on maternity leave.",
+   "Jo Park has stepped back from Acme for three months to rest.",
+   "Jo Park of Acme is out of office until June."
+  ],
+  "no": [
+   "Jo Park announced longer parental leave at Acme.",
+   "Jo Park is back at Acme after her leave.",
+   "Jo Park of Acme will leave no stone unturned.",
+   "Ann Lee is on leave, says Jo Park of Acme.",
+   "Jo Park joined Acme in May."
+  ],
+  "second": {
+   "yes": [
+    "Jo Park is currently on parental leave from Acme.",
+    "Jo Park of Acme is taking a leave of absence.",
+    "Jo Park will be on leave from Acme all spring."
+   ],
+   "no": [
+    "Jo Park wrote Acme's guide to sabbaticals.",
+    "Jo Park's team at Acme covers for people on leave.",
+    "Jo Park is returning from sabbatical to lead Acme's brand team."
+   ]
+  },
+  "first_try": {
+   "right": 15,
+   "of": 16
+  }
+ }
+]

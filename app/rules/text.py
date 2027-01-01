@@ -45,7 +45,7 @@ def on_page(quote: str, page: str) -> bool:
     return enough and q in squash(page)
 
 
-_TURNS = r"\b(?:not|never|no longer|cannot|\w+n't|without|denied|denies|deny|hardly|if|unless|used to|wish|myth|rumou?rs?|untrue|false(?:ly)?|wrong(?:ly)?)\b"
+_TURNS = r"\b(?:not|never|nobody|no one|no longer|cannot|\w+n't|without|denied|denies|deny|hardly|if|unless|used to|wish|myth|rumou?rs?|untrue|false(?:ly)?|wrong(?:ly)?)\b"
 
 
 def cut_short(quote: str, page: str) -> str | None:

@@ -5,7 +5,7 @@ import time
 import traceback
 from datetime import date
 
-from . import cases, config, db, seller
+from . import cases, config, db, meter, profile, seller
 from .llm import AIProblem, ask
 from .rules import dates, drafts, names, situation
 from .rules.score import channel_for
@@ -16,6 +16,7 @@ from .steps import draft, identity, records, research, who
 STEPS = [("records", "May we write?"), ("person", "Right person?"), ("research", "What's new?"), ("proof", "Is it true?"), ("hook", "Which hook?"), ("draft", "The message"), ("review", "Your call")]
 STEP_LIMIT = 170  # Seconds for one step.
 RECENT_DAYS = 60  # Don't write to the same person again within this time without a second thought.
+WATCH_DAYS = 45  # Somebody without a good reason gets another look after this.
 FRESH_DAYS = 7  # After this, a finished check is no longer proof of who works where.
 BEAT, SILENCE = 6, 35  # Seconds between signs of life, and how long without one before somebody else may take a run over.
 _slots = asyncio.Semaphore(3)
@@ -116,6 +117,7 @@ async def _work(desk: str, rid: str) -> None:
         if not run or run["status"] not in ("queued", "working"):  # Deleted, or paused while it waited for its turn.
             return
         run["status"] = "working"
+        meter.begin(run.setdefault("used", {}))
         begun = time.time()
         step = run["next"]
         try:
@@ -184,7 +186,7 @@ async def _records(desk, run, say, brain):
 async def _person(desk, run, say, brain):
     p, today = run["prospect"], date.today()
     case, looked = brain.case, []
-    if not p["website"] and not run.get("chosen") and p["name"] and not run["vouched"]:
+    if not p["website"] and not run.get("chosen") and p["name"] and not run["vouched"] and not profile.says(p.get("note", "")):
         docs = cases.people(case) if case else await who.look(p, say)
         looked = docs
         found = await who.find(brain, p, docs, today)
@@ -240,6 +242,11 @@ async def _person(desk, run, say, brain):
     d["website"] = p["website"]
     run["person"] = d
     note(run, "Code", d["title"])
+    own = profile.says(p.get("note", ""))  # Their own LinkedIn profile, saved by the rep. It settles a missing source, but never a report that they left.
+    if d["verdict"] == "unclear" and own and not any(c["status"] in ("left", "leaving", "died") for c in d["claims"]) and names.same_name(own["name"], p["name"]) and names.same_company(own["company"], p["company"]):
+        d.update(verdict="confirmed", title=f"{p['name']} is {identity.a_an(own['role'])} at {p['company']}", text="Their own LinkedIn profile says so. You saved it and added it here.", role=d["role"] or own["role"])
+        d["functions"] = names.functions_of(d["role"])
+        say("The LinkedIn profile you added settles it")
     if d["verdict"] == "confirmed" or run["vouched"]:
         if d["verdict"] != "confirmed":
             d.update(verdict="vouched", title=f"{p['name']}, confirmed by you")
@@ -284,6 +291,10 @@ async def _research(desk, run, say, brain):
     run["docs"] = {}
     merged = research.merge([d for d in docs if d["kind"] == "pasted"] + earlier + [d for d in docs if d["kind"] != "pasted"])
     kept = store(run, merged, say, prefix="D")
+    seen = (run.get("looked") or {}).get("seen")
+    if seen is not None:
+        run["looked"]["new"] = sum(bool(d["url"]) and d["url"] not in seen for d in kept.values())
+        say(f"{run['looked']['new']} of {len(kept)} pages are new since the last look")
     late = None if run["vouched"] else identity.late_news(person, kept, p["website"], today)
     if late:
         say(f"One of these pages changes the answer: {late['title']}", "bad")
@@ -402,7 +413,8 @@ async def _hook(desk, run, say, brain):
         why = "The only recent news is bad news. A message now would look like you're using it." if only_bad else (
             "Hooks were found, but none passed. A thin reason reads as an excuse to sell." if run["hooks"] else "Nothing public was found about this person or their team.")
         run.update(status="held", headline=title, question={"kind": "held", "title": title, "text": why + " If you know something, paste it below and the process will judge it like any other source.", "options": [],
-                   "again": dates.iso(date.fromordinal(date.today().toordinal() + 45))})
+                   "again": dates.iso(date.fromordinal(date.today().toordinal() + WATCH_DAYS))})
+        run["watch"] = {"on": run["question"]["again"], "n": (run.get("looked") or {}).get("n", 0) + 1}
         finish(run, "hook", "Nothing gets written", "stopped")
         note(run, "Code", title)
         return

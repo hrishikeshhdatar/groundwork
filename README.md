@@ -45,6 +45,15 @@ A `Dockerfile` and `render.yaml` are included for hosts that keep one server run
 
 The full map with every decision is in [docs/PROCESS.md](docs/PROCESS.md).
 
+## Beyond one message
+
+- **Lists are ranked.** The best reason comes first, then the fresher one, and each place says why. A second person at the same company waits for the first one's answer and gets a different reason.
+- **Watch list.** People without a good reason, or who are away, come back after 45 or 30 days. A second look says how many pages are new. You start it, because it uses search credits.
+- **It notices what makes a true message wrong:** leave, a sale of the company, a rival product, a competitor, and sources that aren't in English.
+- **Plain AI beside it.** The same model writes with no research, and the same rules mark its sentences.
+- **Your voice.** Paste messages you've written, and say why you turn a draft down. Both go to the writer. No check gets weaker.
+- **Replies** are counted by kind of reason, so the points can be set on evidence later.
+
 ## The code
 
 ```
@@ -54,6 +63,8 @@ app/steps/identity.py    is this the right person?
 app/steps/research.py    finding hooks, proving them, judging them
 app/steps/draft.py       writing and the cold read
 app/steps/records.py     may we write?
+app/profile.py           reads a LinkedIn profile saved as PDF
+app/marks.py             the Accuracy page
 app/rules/               plain rules: names, dates, quotes, points, sensitive topics, draft checks
 app/sources/             opening pages, search, podcasts, job boards, filings, web archive
 app/llm.py               the only file that talks to an AI
@@ -70,21 +81,23 @@ pip install -r requirements-dev.txt && pytest
 
 `tests/test_attacks.py` holds every case that broke the app in a stress test. [docs/STRESS_TEST.md](docs/STRESS_TEST.md) tells what was found.
 
-The tests use a made-up internet and a scripted AI, so they need no keys. They don't say how well a real AI reads and writes. `scripts/live_check.py` measures that on your own list of prospects.
+The tests use a made-up internet and a scripted AI, so they need no keys. They don't say how well a real AI reads and writes. The Accuracy page counts the rules on 200 lines marked by hand: 171 right before any rule was changed for them, 199 after. `scripts/live_check.py` measures that on your own list of prospects.
 
 ## What it assumes
 
 - A prospect is a named person at a company. With only a company, it suggests who to pick. With only a name, it lists who it finds at each company and asks.
-- LinkedIn's terms forbid automated reading, so the rep pastes what they see there.
+- LinkedIn's terms forbid automated reading, so the rep pastes what they see there, or adds the PDF that LinkedIn makes of a profile.
 - Only working life counts. A private reason for leaving a job is never shown.
 - The points are a judgement, not a measurement. They can be changed on the "What you sell" page.
-- Loopback, Shortlane and Tallywright, the ready-made sellers, are made up, and so are six of the nine examples. They're marked.
+- Loopback, Shortlane and Tallywright, the ready-made sellers, are made up, and so are eight of the eleven examples. They're marked.
 
 ## What it can't do
 
 - Read behind logins and paywalls, or listen to podcasts. It uses the published description.
 - Find much about people at small private companies. Then it asks, or writes nothing.
-- Find email addresses.
+- Find email addresses, open LinkedIn or send anything. Apollo and Lusha could be connected later. Both need a paid key of your own.
+- Translate with certainty. The AI translates, and the page shows the original next to it.
+- Look again by itself. Somebody has to open the app and press the button.
 
 ## Saved examples
 

@@ -24,7 +24,7 @@
 
 **3:35, a live prospect.** Type one in. If it asks you or writes nothing, that's a good result. Say so.
 
-**4:10, bulk search and close.** On Find prospects, choose "Several people, a list or a file", then the PDF sample. "Paste text, or add a PDF, Word or Excel file. It catches the opt-out and the repeat before spending anything." Then show a finished list. "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
+**4:10, a list and close.** On Find prospects, choose "Several people, a list or a file", then the PDF sample. "Paste text, or add a PDF, Word or Excel file. It catches the opt-out and the repeat before spending anything." Then show a finished list. "It ranks who to write to first, with the reason. Two people at one company don't get the same message." "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
 
 ## In the interview, in this order
 
@@ -33,7 +33,10 @@
 3. The biggest news is bad news, then switch to Follow-up
 4. Someone with no public profile
 5. Several people with the same name, then choose Larkfield Pay
-6. One live prospect of their choice, if they want
+6. German interview, and the company was just bought
+7. Good reason, but they're away right now
+8. On any draft, "Write the plain version", to show what research adds
+9. One live prospect of their choice, if they want
 
 If the internet fails, the examples still work.
 
@@ -43,11 +46,13 @@ If the internet fails, the examples still work.
 
 **Why these points?** They're my judgement from outreach work. Relevance and fit count most, because an email about something that isn't their job gets deleted however personal it is. I'd tune them on replies. *(Change the weights to ones you believe in, and be ready to say why.)*
 
-**How do you know it works?** The tests cover the rules. For live quality I ran N prospects with `scripts/live_check.py` and checked them by hand. *(Run it, and use your real numbers.)*
+**How do you know it works?** Open the Accuracy page. The rules got 171 of 200 marked lines right before they were tuned on them, and it says what that doesn't prove. For live quality I ran N prospects with `scripts/live_check.py` and checked them by hand. *(Run it, and use your real numbers.)*
 
 **How did you test it?** With four rounds of attacks, described in `docs/STRESS_TEST.md`. Then real people, which found worse mistakes. The best story: it wrote to a bank's CEO from an article about him stepping down. Now research can overturn the identity check. Say plainly what is still unmeasured.
 
 **Why no LinkedIn?** Its terms forbid automated reading. The rep can paste a post, and it goes through the same checks.
+
+**Why doesn't it send the email?** A person should read it first. "Open in Gmail" puts the approved draft in their own mailbox, and they press Send.
 
 **What breaks first at 200 prospects a day?** The free search and AI limits. After that, the browser has to stay open while a list runs, so I'd move the work to a queue.
 

@@ -73,6 +73,18 @@ The first test used cases I made up. This one ran real people from different ind
 
 Every line in the second table has a test in `tests/test_review.py`.
 
+## Counting the rules, 1 January 2027
+
+200 lines were written and marked by hand, in two rounds. Each round was counted before any rule was changed for it.
+
+| Round | Right the first time |
+| --- | --- |
+| First, 126 lines | 106 |
+| Second, 74 new lines, after fixing the first | 65 |
+| All 200, after fixing both | 199 |
+
+Bad news was the weakest: 53 of 72. Headlines like "Acme lays off a tenth of its workforce" and "Regulator fines Acme" got past the word list. They're covered now, and the AI marks bad news as well, but new wordings will still get past the list. The one still wrong is a guess with "five" in it, which is stopped as a number without a source.
+
 ## What this doesn't show
 
 - How often it's right on real people. Six real people and one common name is too few for a percentage. Use `scripts/live_check.py` on a longer list and check each by hand.

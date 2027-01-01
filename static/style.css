@@ -138,3 +138,9 @@ textarea.tall { min-height: 13.5rem; } form.over { outline: 3px dashed var(--ink
 .fault { text-decoration: underline wavy var(--fail); text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .fault-why { font-size: .8125rem; color: var(--fail); white-space: normal; }
 .pre { white-space: pre-line; }
+
+.btn.inline { padding: 0; }
+#tour { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 20; width: min(24rem, calc(100vw - 2rem)); padding: 1.25rem 1.5rem; border-radius: 6px; background: var(--ink); color: #fff; box-shadow: 0 12px 32px rgba(19, 48, 46, .35); }
+#tour .btn.main { background: var(--marker); color: var(--ink); border-color: var(--marker); } #tour .btn.plain { color: #fff; }
+.spot { outline: 3px solid var(--marker); outline-offset: 8px; border-radius: 4px; }
+@media (max-width: 40rem) { #tour { right: 1rem; bottom: 1rem; } }

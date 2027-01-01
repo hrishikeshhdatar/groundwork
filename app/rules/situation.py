@@ -10,7 +10,7 @@ from . import dates, names, text
 
 _ON_LEAVE = re.compile(
     r"\b(?:(?:is|'s|be|been|currently|now|while|went|goes|going|stays|remains) (?:\w+ )?on (?:(?:extended|maternity|paternity|parental|medical|sick|family|personal|annual|study|unpaid|temporary) )*(?:leave|sabbatical)"
-    r"|(?:taking|takes|begins|starts|started|begun) (?:an? |his |her |their )?(?:\w+ )?(?:leave of absence|sabbatical|(?:maternity|paternity|parental|medical|extended) leave)|on sabbatical|out of (?:the )?office until|during (?:his|her|their) (?:\w+ )?(?:leave|sabbatical))\b", re.I)
+    r"|(?:taking|takes|begins|starts|started|begun) (?:an? |his |her |their )?(?:\w+ )?(?:leave of absence|sabbatical|(?:maternity|paternity|parental|medical|extended) leave)|on sabbatical|stepp(?:ed|ing) (?:back|away) (?:\w+ ){0,3}for (?:\w+ ){1,2}(?:weeks|months)|out of (?:the )?office until|during (?:his|her|their) (?:\w+ )?(?:leave|sabbatical))\b", re.I)
 _BACK = re.compile(r"\b(?:return(?:s|ed|ing)?|back|came back) from (?:\w+ ){0,4}(?:leave|sabbatical)\b", re.I)
 
 
@@ -44,9 +44,9 @@ def deal(docs: dict[str, dict], company: str, website: str, today: date) -> dict
     if not key:
         return None
     c = re.escape(key) + r"\b(?!'s)(?:[ ,]+(?:inc|ltd|llc|gmbh|ag|plc|limited|group)\b\.?)?"
-    bought = re.compile(rf"\b{c},? (?:is |was |has been |to be |will be |gets |agrees to be |being )*(?:acquired|bought|purchased|taken over|sold)\b(?= (?:by|to)\b)"
-                        rf"|\b(?:acquires?|acquired|acquiring|to acquire|buys?|bought|takes over|(?:acquisition|takeover|purchase|buyout) of) (?:\w+ ){{0,3}}{c}(?! (?:customers?|unit|division|arm|stores?|assets|office))", re.I)
-    merged = re.compile(rf"\b{c}(?: and (?:\S+ ){{1,3}}|,? )(?:to |will |have |has |is |are |agree to |complete )*(?:merge[sd]?|merging|merger)\b|\b(?:merges?|merged|merger|merging) (?:\w+ ){{0,3}}(?:with|of|between|and) (?:\w+ ){{0,3}}{c}", re.I)
+    bought = re.compile(rf"\b{c},? (?:is |was |has been |to be |will be |gets |agrees to be |being )*(?:acquired|bought|purchased|taken over|taken private|sold)\b(?= (?:by|to)\b)"
+                        rf"|\b{c} (?:is |becomes |now )*(?:part of|a unit of)\b|\b(?:acquires?|acquired|acquiring|to acquire|buys?|bought|takes over|snaps up|snapped up|swallows|(?:acquisition|takeover|purchase|buyout) of) (?:\w+ ){{0,3}}{c}(?! (?:customers?|unit|division|arm|stores?|assets|office))", re.I)
+    merged = re.compile(rf"\b{c} joins (?:\w+ ){{1,3}}in merger\b|\b{c}(?: and (?:\S+ ){{1,3}}|,? )(?:to |will |have |has |is |are |agree to |complete )*(?:merge[sd]?|merging|merger)\b|\b(?:merges?|merged|merger|merging) (?:\w+ ){{0,3}}(?:with|of|between|and) (?:\w+ ){{0,3}}{c}", re.I)
     found = []
     for k, d in docs.items():
         days, t = dates.age(d["date"], today), text.norm(d["title"])
