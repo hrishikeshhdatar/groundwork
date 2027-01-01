@@ -85,6 +85,35 @@ Every line in the second table has a test in `tests/test_review.py`.
 
 Bad news was the weakest: 53 of 72. Headlines like "Acme lays off a tenth of its workforce" and "Regulator fines Acme" got past the word list. They're covered now, and the AI marks bad news as well, but new wordings will still get past the list. The one still wrong is a guess with "five" in it, which is stopped as a number without a source.
 
+## Attacked like a hacker, 1 January 2027
+
+The heavy attacks ran on a copy on one machine, not on the live site. Every hole below is closed and has a test in `tests/test_security.py`.
+
+Nothing got through: SQL injection (12 payloads in 14 places, the cookie included, and every query uses parameters), scripts stored in names, quotes and lists, reading or changing another browser's runs, forged requests from other sites, and tricking the server into opening internal addresses.
+
+What did get through at first:
+| Hole | Now |
+|---|---|
+| Requests of any size were read into memory | 4.5 MB at most, and no more than 30 levels of brackets, which used to crash the server |
+| Deleting a run gave its live search back | Use is counted in a ledger that deleting doesn't touch |
+| A new cookie gave a new allowance | There's a limit per address and one for the whole site |
+| The AI buttons had no limit | 90 an hour |
+| A small Word, Excel or PDF file could unpack to gigabytes | Size and columns are checked before unpacking |
+| An address could change between the check and the visit | The app connects to the exact address it checked |
+
+Known and open: an image library (Pillow) has a reported flaw with no fix yet, in a function the app never calls. Limits per address can be dodged by someone with many addresses, so the limit for the whole site is the real ceiling.
+
+## Real people again, 1 January 2027
+
+Seven names on the live site, from chief executives to somebody who doesn't exist. The cases are in `tests/test_real_people.py`.
+| What it said | Why | Now |
+|---|---|---|
+| “Satya Nadella has left Microsoft” | “Previously, he led R&D…” was read as leaving, and undated copies beat 17 dated sources | Earlier jobs aren't departures. An undated goodbye against fresh sources is a question |
+| A quote from 2023 was “10 days old” | The page couldn't be opened, so the search engine's date was believed | A date that only the search engine gives doesn't count for somebody's own words |
+| “Legal trouble” at The Sleep Company | The name was shortened to “sleep”, so other companies' news counted | The short form needs the word Company |
+| “You spoke about…”, from a show he wasn't on | Every podcast that named somebody counted as theirs | The show has to say they were a guest |
+| A true quote, then a far-fetched step to the product | One AI found the quote and judged the step | A second, sceptical reader judges only that step, and can stop the message |
+
 ## What this doesn't show
 
 - How often it's right on real people. Six real people and one common name is too few for a percentage. Use `scripts/live_check.py` on a longer list and check each by hand.

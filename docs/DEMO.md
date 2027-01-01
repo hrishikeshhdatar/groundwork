@@ -50,6 +50,10 @@ If the internet fails, the examples still work.
 
 **How did you test it?** With four rounds of attacks, described in `docs/STRESS_TEST.md`. Then real people, which found worse mistakes. The best story: it wrote to a bank's CEO from an article about him stepping down. Now research can overturn the identity check. Say plainly what is still unmeasured.
 
+**Is it secure? Why no login?** I attacked a copy of it: no SQL injection or stored script got through, and the holes that did (size, limits, file bombs) are closed and tested. There's no login because a reviewer should open the link and start, and every browser has its own private desk. A company needs its own sign-in with rep, manager and admin roles, and a log of approvals.
+
+**What was the worst mistake you found?** It said Satya Nadella had left Microsoft, because "previously, he led R&D" was read as leaving. It also called a 2023 quote 10 days old, because it believed the search engine's date. Both are now tests.
+
 **How do you use LinkedIn?** Every live prospect is looked up through the search engine, which shows public profiles and posts. The app never opens LinkedIn or logs in, because its terms forbid automated reading. So it misses what people post only to their network. Be open about that.
 
 **Why doesn't it send the email?** A person should read it first. "Open in Gmail" puts the approved draft in their own mailbox, and they press Send.

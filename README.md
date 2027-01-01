@@ -83,6 +83,11 @@ pip install -r requirements-dev.txt && pytest
 
 The tests use a made-up internet and a scripted AI, so they need no keys. They don't say how well a real AI reads and writes. The Accuracy page counts the rules on 200 lines marked by hand: 171 right before any rule was changed for them, 199 after. `scripts/live_check.py` measures that on your own list of prospects.
 
+## Security and accounts
+Each browser gets its own private desk through a random cookie, so a reviewer needs no login. Queries use parameters, pages run only the app's own script, writes need a header that other sites can't send, and the app never connects to internal addresses. Live searches, AI answers, uploads and requests all have limits. “Delete all of it” on the dashboard removes everything a browser stored.
+
+There are no accounts, on purpose. A company would need its own sign-in and three roles: **rep** (researches and writes), **manager** (approves, sees the team) and **admin** (owns the do-not-contact list, the product and the limits), plus a log of who approved what.
+
 ## What it assumes
 
 - A prospect is a named person at a company. With only a company, it suggests who to pick. With only a name, it lists who it finds at each company and asks.
