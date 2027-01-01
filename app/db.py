@@ -46,6 +46,7 @@ def _lost(e: Exception) -> bool:
 
 def q(sql: str, *args) -> list[tuple]:
     global _conn
+    args = tuple(a.replace("\x00", "") if isinstance(a, str) else a for a in args)  # Postgres refuses this character, and no name or text needs it.
     with _lock:
         for attempt in (0, 1):
             try:

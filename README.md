@@ -96,7 +96,7 @@ Add an export from any CRM (CSV or Excel), or connect HubSpot with the token of 
 Say on an approved message what came back. From 30 results on, the dashboard suggests points that fit your replies, and nothing changes until you agree. Small groups are pulled towards the average.
 
 ### 200 a day
-A list runs on the server, so the tab can be closed. The free search plan covers about 60 people a month. With a paid Tavily plan, set `SEARCH_PLAN=paid`: that allows 200 people per desk a day, six at a time. One person takes up to 18 credits, so 200 cost up to about $29 at pay-as-you-go prices ($0.008 a credit). Each limit can also be set on its own.
+A list runs on the server, so the tab can be closed. The free search plan covers about 60 people a month. With a paid Tavily plan, set `SEARCH_PLAN=paid`: that allows 200 people per desk a day, six at a time. One person takes up to 18 credits, so 200 cost up to about $29 at pay-as-you-go prices ($0.008 a credit). The free Gemini plan starts refusing requests with three people at once, so 200 a day needs a paid AI key as well. Each limit can also be set on its own.
 
 ## What it assumes
 
