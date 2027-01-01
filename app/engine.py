@@ -466,7 +466,7 @@ async def _hook(desk, run, say, brain):
         first = run["person"]["name"].split()[0]
         title = f"Not a good time to write to {first}" if only_bad else f"No good reason to write to {first} yet"
         why = "The only recent news is bad news. A message now would look like you're using it." if only_bad else (
-            "Hooks were found, but none passed. A thin reason reads as an excuse to sell." if run["hooks"] else "Nothing public was found about this person or their team.")
+            "Hooks were found, but none passed. A thin reason reads as an excuse to sell." if run["hooks"] else f"{len(run['docs'])} pages and posts were read, and none says anything that leads to what you sell." if len(run["docs"]) > 2 else "Nothing public was found about this person or their team.")
         run.update(status="held", headline=title, question={"kind": "held", "title": title, "text": why + " If you know something, paste it below and the process will judge it like any other source.", "options": [],
                    "again": dates.iso(date.fromordinal(date.today().toordinal() + WATCH_DAYS))})
         run["watch"] = {"on": run["question"]["again"], "n": (run.get("looked") or {}).get("n", 0) + 1}

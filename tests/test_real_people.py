@@ -107,3 +107,10 @@ def test_a_true_quote_with_a_far_fetched_link_gets_no_message(web, world):
     world["found"]["Jo Park"] = [{**world["found"]["Jo Park"][0], "text": world["found"]["Jo Park"][0]["text"] + " Jo Park said the new beds are what she always wanted to build."}]
     r = start(web)
     assert r["status"] == "held" and r["hooks"][0]["failed"]["gate"] == "link" and "stretch" in r["hooks"][0]["failed"]["why"]
+
+
+def test_reading_sixty_pages_is_not_finding_nothing(web, world):
+    set_up(world, ResearchRead=[{"findings": []}])
+    world["found"]["Jo Park"] = [{**world["found"]["Jo Park"][0], "url": f"https://site{i}.com/a", "title": f"Story {i}"} for i in range(4)]
+    r = start(web)
+    assert r["status"] == "held" and "were read" in r["question"]["text"] and "Nothing public" not in r["question"]["text"]
