@@ -19,12 +19,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, model_validator
 
-from . import bulk, cases, config, db, engine, files, guard, marks, profile, seller
+from . import bulk, cases, config, crm, db, engine, files, guard, later, learn, marks, profile, seller, team
 from .llm import AIProblem, ask
 from .rules import dates, drafts, names, text
 from .rules.score import DEFAULT_WEIGHTS, LEVELS
 from .shapes import SellerRead
 from .sources import linkedin
+from .steps import closer
 from .steps import draft as drafting
 from .steps import records
 from .steps.records import STATUS
@@ -44,7 +45,7 @@ app = FastAPI(title="Groundwork", lifespan=life, docs_url=None, redoc_url=None, 
 
 @app.middleware("http")
 async def desk(request: Request, call_next):
-    """Each browser gets its own desk. There is no login, and nobody can open another desk's runs."""
+    """Each browser gets its own desk, without a login. Somebody who signs in uses the desk of their account instead."""
     did = request.cookies.get("desk", "")
     fresh = not re.fullmatch(r"[\w-]{20,40}", did)
     request.state.desk = secrets.token_urlsafe(18) if fresh else did
@@ -53,9 +54,13 @@ async def desk(request: Request, call_next):
         return JSONResponse({"detail": "That's a lot of requests at once. Wait a minute and try again."}, 429)
     if request.method in ("POST", "PUT", "DELETE") and request.headers.get("x-groundwork") != "1":
         return JSONResponse({"detail": "This request didn't come from the app."}, 403)
+    request.state.user = team.who(request.cookies.get("sess", "")) if request.url.path.startswith("/api") and request.cookies.get("sess") else None
+    request.state.guest = request.state.desk
+    if request.state.user:
+        request.state.desk = f"u:{request.state.user['id']}"
     response = await call_next(request)
     if fresh:
-        response.set_cookie("desk", request.state.desk, max_age=31536000, httponly=True, samesite="lax", secure=config.SECURE_COOKIE)
+        response.set_cookie("desk", request.state.guest, max_age=31536000, httponly=True, samesite="lax", secure=config.SECURE_COOKIE)
     response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; connect-src 'self'"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -76,6 +81,30 @@ app.add_middleware(guard.Door)
 @app.exception_handler(guard.TooMuch)
 async def slow_down(_, e):
     return JSONResponse({"detail": str(e)}, 429)
+
+
+@app.exception_handler(team.No)
+async def not_allowed(_, e):
+    return JSONResponse({"detail": str(e)}, e.code)
+
+
+@app.exception_handler(crm.Trouble)
+async def crm_trouble(_, e):
+    return JSONResponse({"detail": str(e)}, 502)
+
+
+def only(request: Request, *roles: str, say: str = "Only an admin can do that.") -> dict | None:
+    """Visitors own everything on their desk. In a team, the role decides."""
+    me = request.state.user
+    if me and me["role"] not in roles:
+        raise HTTPException(403, say)
+    return me
+
+
+def member(request: Request) -> dict:
+    if not request.state.user:
+        raise HTTPException(401, "Sign in first.")
+    return request.state.user
 
 
 @app.exception_handler(RequestValidationError)
@@ -209,13 +238,15 @@ def sold(did: str, sid: str = "") -> dict:
     if not s:
         raise HTTPException(422, "Describe what you sell first, or choose another seller." if sid in ("", "own") else "That seller doesn't exist.")
     own = db.seller(did) or {}
+    if own.get("tuned") and s["id"] != "own":
+        s["weights"] = own["tuned"]
     return {**s, "style": own.get("style") or [], "learned": own.get("learned") or []}
 
 
 def keep_seller(did: str, **new) -> None:
     """How the rep writes and what they turned down belong to the desk, whatever it sells."""
     old = db.seller(did) or {}
-    db.save_seller(did, {**seller.opened(old), **{k: old[k] for k in ("style", "learned") if old.get(k)}, **new})
+    db.save_seller(did, {**seller.opened(old), **{k: old[k] for k in ("style", "learned", "tuned") if old.get(k)}, **new})
 
 
 def new_run(did: str, prospect: dict, channel: str, case: str | None = None, sells: dict | None = None, **more) -> dict:
@@ -264,11 +295,14 @@ def brief(run: dict) -> dict:
     p, hook = run["prospect"], next((h for h in run["hooks"] if h["id"] == run.get("pick")), None)
     return {"id": run["id"], "created": run["created"], "status": run["status"], "headline": run["headline"], "name": p["name"] or p["company"], "role": p["role"], "company": p["company"],
             "mode": run["mode"], "case": run.get("case"), "seconds": round(run["working_ms"] / 1000, 1), "channel": run["channel"] if run["drafts"] else None, "feedback": run.get("feedback"),
-            "batch": (run.get("batch") or {}).get("id"), "seller": (run.get("seller") or {}).get("company", ""), "hook": hook and {"text": hook["headline"], "points": hook["points"]["total"]}}
+            "batch": (run.get("batch") or {}).get("id"), "asked": bool(run.get("asked")), "sent_back": bool(run.get("sent_back")), "seller": (run.get("seller") or {}).get("company", ""), "hook": hook and {"text": hook["headline"], "points": hook["points"]["total"]}}
 
 
 def find(request: Request, rid: str) -> dict:
     run = db.get_run(request.state.desk, rid)
+    if not run and request.state.user and (theirs := team.run_of(request.state.user, rid)):
+        request.state.desk, run = theirs  # From here on, everything happens on the desk of whoever made it.
+        request.state.owner = team.desks(request.state.user["team"]).get(request.state.desk, "")
     if not run:
         raise HTTPException(404, "This run doesn't exist on this desk. Runs open only in the browser that started them.")
     return run
@@ -280,11 +314,16 @@ def selling(did: str) -> dict:
     return {"sellers": seller.listed(saved), "pick": seller.opened(saved)["pick"], "seller": seller.opened(saved)["own"], "style": (saved or {}).get("style") or [], "learned": (saved or {}).get("learned") or []}
 
 
+def me_of(request: Request) -> dict | None:
+    me = request.state.user
+    return me and {"id": me["id"], "name": me["name"], "email": me["email"], "role": me["role"], "team": team.team(me["team"])["name"]}
+
+
 @app.get("/api/boot")
 def boot(request: Request):
     return {"held": config.HELD, "hosted": config.ON_VERCEL, "cases": cases.listed(), "channels": {k: v["label"] for k, v in drafts.CHANNELS.items()}, "steps": engine.STEPS, **selling(request.state.desk),
             "keys": {"ai": config.HAS_AI, "search": config.HAS_SEARCH}, "functions": {k: v[0] for k, v in names.FUNCTIONS.items()}, "statuses": STATUS, "byHand": BY_HAND_MINUTES,
-            "weights": DEFAULT_WEIGHTS, "levels": {k: v[1] for k, v in LEVELS.items()}, "bulkMax": config.BULK_LINES}
+            "me": me_of(request), "later": later.on(), "weights": DEFAULT_WEIGHTS, "levels": {k: v[1] for k, v in LEVELS.items()}, "bulkMax": config.BULK_LINES}
 
 
 @app.get("/api/runs")
@@ -440,7 +479,9 @@ async def start_bulk(request: Request, body: Bulk):
         p = dict(c["prospect"]) if c else {k: r[k] for k in ("name", "role", "company", "website", "note")}
         run = engine.blank(p, "email" if body.channel == "followup" else body.channel, mode="saved" if c else "live", case=r["case"])
         run.update(seller=seller.ready(c.get("seller", "loopback")) if c else sells, batch=batch, only_person=body.only_person, allowed=r["state"] == "warn")  # Ticking a line with a warning is the decision to go on.
+        run["background"] = later.on()
         engine.start(did, db.add_run(did, run))
+    await later.wake()
     return {"id": batch["id"], "started": len(good), "skipped": [{"line": r["line"], "why": r["why"]} for r in bad]}
 
 
@@ -492,9 +533,26 @@ def ranked(runs: list[dict]) -> list[dict]:
     return sorted(out, key=lambda x: (x["rank"] is None, x["rank"] or 0))
 
 
+@app.post("/api/tick")
+async def tick(request: Request):
+    """The app asking itself to carry on with lists. Nobody else can."""
+    if not later.mine(request.headers.get("x-tick", "")):
+        raise HTTPException(404, "Not found")
+    return {"done": await later.work()}
+
+
+@app.get("/api/cron")
+async def daily():
+    """A safety net. It only starts what was already waiting, so it does no harm if somebody else opens it."""
+    await later.wake()
+    return {"ok": True}
+
+
 @app.get("/api/bulk/{bid}")
-def one_bulk(request: Request, bid: str):
+async def one_bulk(request: Request, bid: str):
     runs = batch_of(request, bid)
+    if any(r.get("background") and r["status"] in ("queued", "working") for r in runs):
+        await later.wake()
     return {**runs[0]["batch"], "runs": ranked(runs)}
 
 
@@ -513,8 +571,11 @@ async def act_bulk(request: Request, bid: str, action: str):
             engine.note(r, "You", "Chose to go on to research and a message")
             r["only_person"] = False
         if db.move(r, r["status"], status="queued", headline="Waiting to start", question=None):
+            db.q("DELETE FROM uses WHERE key=?", f"try:{r['id']}")
             engine.start(did, r)
             n += 1
+    if n and action != "pause":
+        await later.wake()
     return {"changed": n}
 
 
@@ -540,12 +601,21 @@ def open_runs(request: Request):
 
 @app.get("/api/runs/{rid}")
 def one(request: Request, rid: str):
-    return view(find(request, rid), request.state.desk)
+    run = find(request, rid)
+    return {**view(run, request.state.desk), "owner": getattr(request.state, "owner", ""), "gate": gated(request), "crm": bool(request.state.user and team.team(request.state.user["team"]).get("hubspot"))}
+
+
+def gated(request: Request) -> bool:
+    """Does this person need a manager's yes before a message counts as approved?"""
+    me = request.state.user
+    return bool(me and me["role"] == "rep" and team.team(me["team"]).get("approvals", True))
 
 
 @app.delete("/api/runs/{rid}")
 def remove(request: Request, rid: str):
     find(request, rid)
+    if getattr(request.state, "owner", ""):
+        raise HTTPException(403, "This is somebody else's run. Only they can delete it.")
     db.delete_run(request.state.desk, rid)
     return {"ok": True}
 
@@ -556,9 +626,16 @@ async def work(request: Request, rid: str):
     return {"worked": await engine.hold(request.state.desk, rid)}
 
 
+REVIEWS = ("check", "edit", "approve", "reopen", "reject", "sendback")  # What a manager may do in a rep's run.
+
+
 @app.post("/api/runs/{rid}/{action}")
 async def act(request: Request, rid: str, action: str, body: Act):
-    did, run = request.state.desk, find(request, rid)
+    run = find(request, rid)
+    did, me, owner = request.state.desk, request.state.user, getattr(request.state, "owner", "")
+    if owner and action not in REVIEWS:
+        raise HTTPException(403, f"This is {owner}'s run. You can check, edit, approve or send it back.")
+    log = lambda what: me and team.event(me["team"], me["name"], what, rid)
     if engine.busy(rid) or run["status"] in ("queued", "working"):
         raise HTTPException(409, "It's still working. Wait a moment.")
     s = engine.seller_of(did, run)
@@ -570,7 +647,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
         raise HTTPException(422, "This one is paused. Carry on first.")
 
     def go(step, why):
-        run.update(next=step, question=None, notice=None)
+        run.update(next=step, question=None, notice=None, asked=None)
         engine.note(run, "You", why)
         engine.start(did, run)
         return {"id": rid}
@@ -746,7 +823,9 @@ async def act(request: Request, rid: str, action: str, body: Act):
             changed = [l["text"] for l in lines] != [l["text"] for l in d["sentences"]] or subject != d["subject"]
             if changed:
                 d.update(subject=subject, sentences=lines, checks=checks, edited=True, vouched=body.vouched)
-                engine.note(run, "You", "Edited the message" + (" and vouched for facts of your own" if body.vouched else ""))
+                if not owner:
+                    run["asked"] = None  # A manager has to see what is sent, not what it was before.
+                engine.note(run, me["name"] if me else "You", "Edited the message" + (" and vouched for facts of your own" if body.vouched else ""))
         if action == "approve":
             no = records.check(run["prospect"], db.contacts(did), s)  # Somebody may have opted out since the draft was written.
             if no and no["kind"] == "do_not_contact":
@@ -758,11 +837,66 @@ async def act(request: Request, rid: str, action: str, body: Act):
                 raise HTTPException(422, f"One check still fails: {stop[0]['problem']}")
             if run["care"] and body.value != "read":
                 raise HTTPException(422, "Confirm that you've read it with the bad news in mind.")
+            if gated(request):
+                run.update(asked={"at": time.time(), "by": me["name"], "channel": run["channel"]}, sent_back=None, headline="Waiting for a manager")
+                engine.note(run, me["name"], f"Asked a manager to approve the {drafts.CHANNELS[run['channel']]['label']}")
+                log(f"Asked for approval: {run['prospect']['name']}, {run['prospect']['company']}")
+                db.save_run(run)
+                return view(run)
+            run.update(asked=None, sent_back=None)
+            d["approved_by"] = me["name"] if me else ""
+            log(f"Approved the {drafts.CHANNELS[run['channel']]['label']} to {run['prospect']['name']}, {run['prospect']['company']}" + (f", written by {owner}" if owner else ""))
             d["approved_at"] = time.time()
             run.update(status="approved", headline=f"Approved: {drafts.CHANNELS[run['channel']]['label']}", approved_at=d["approved_at"])
-            engine.note(run, "You", f"Approved the {drafts.CHANNELS[run['channel']]['label']}")
+            engine.note(run, me["name"] if me else "You", f"Approved the {drafts.CHANNELS[run['channel']]['label']}")
         db.save_run(run)
         return view(run)
+    if action == "sendback":
+        if not run.get("asked"):
+            raise HTTPException(422, "Nobody asked for an approval here.")
+        why = body.text.strip()[:300]
+        run.update(asked=None, sent_back={"by": me["name"], "why": why}, headline="Sent back for changes")
+        engine.note(run, me["name"], f"Sent it back{': ' + why if why else ''}")
+        log(f"Sent back the message to {run['prospect']['name']}")
+        db.save_run(run)
+        return view(run)
+    if action == "crm":
+        ready = engine.approved(run)
+        if run["channel"] not in ready:
+            raise HTTPException(422, "Only an approved message is saved to the CRM.")
+        h = next(h for h in run["hooks"] if h["id"] == d["hook"])
+        said = await crm.save(did, {**run["prospect"], "role": run["person"]["role"]}, drafts.CHANNELS[run["channel"]]["label"], d["subject"], " ".join(x["text"] for x in d["sentences"]), f"{h['headline']} ({h['url'] or h['publisher']})")
+        d["in_crm"] = time.time()
+        engine.note(run, me["name"] if me else "You", said)
+        log(f"Saved the message to {run['prospect']['name']} in HubSpot")
+        db.save_run(run)
+        return view(run)
+    if action == "closer":  # Who is nearer to the problem. Asked for by hand, because it costs up to three searches.
+        if run["mode"] != "live" or not run.get("person") or not s["problems"]:
+            raise HTTPException(422, "This works for a live prospect, once you've said what you sell.")
+        if not config.HAS_SEARCH:
+            raise HTTPException(422, "This needs a search key on the server.")
+        guard.spend("again", request.state.who, did, 1, 60, 86400, "That's a lot of repeated checks for one day. Try again tomorrow.")
+        old = (run.get("closer") or {}).get("people") or []
+        try:
+            new = await closer.search(run["prospect"]["company"], run["prospect"]["website"], s, run["prospect"]["name"])
+        except Exception as e:
+            raise HTTPException(503, str(e) if isinstance(e, RuntimeError) else "The search didn't answer. Try again in a minute.")
+        run["closer"] = {"boss": closer.top(run["person"]["role"]), "looked": True, "people": old + [p for p in new if not any(names.same_name(p["name"], o["name"]) for o in old)]}
+        engine.note(run, "You", "Looked for somebody nearer to the problem")
+        db.save_run(run)
+        return {"id": rid}
+    if action == "switch":
+        people = (run.get("closer") or {}).get("people") or []
+        if not body.option.isdigit() or int(body.option) >= len(people):
+            raise HTTPException(422, "That person isn't on the list any more.")
+        p = people[int(body.option)]
+        room(did)
+        use_runs(request, live=1)
+        made = new_run(did, {"name": p["name"], "role": p["role"], "company": run["prospect"]["company"], "website": run["prospect"]["website"], "note": "", "linkedin": linkedin.slug_of(p["url"])}, "auto", None, s, instead_of=rid)
+        engine.note(run, "You", f"Started on {p['name']} too, who is nearer to the problem")
+        db.save_run(run)
+        return {"id": made["id"]}
     if action == "reopen":
         if not d:
             raise HTTPException(422, "There is no message to work on.")
@@ -786,6 +920,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
         if not p["name"].strip():  # Without a name this would block the whole company.
             raise HTTPException(422, "Choose the person first. Whole companies are added on the Do not contact page.")
         db.add_contact(did, {"name": p["name"], "company": p["company"], "status": "do_not_contact", "note": body.text.strip()[:300], "owner": ""})
+        log(f"Added {p['name']} to do not contact")
         run.update(status="rejected", headline="Added to do not contact", next=None)
         engine.note(run, "You", "Added them to the do-not-contact list")
     else:
@@ -857,12 +992,17 @@ def post_contact(request: Request, c: Contact):
 
 @app.delete("/api/contacts/{cid}")
 def drop_contact(request: Request, cid: str):
+    me = only(request, "admin", say="Only an admin can take somebody off this list.")
+    if me:
+        gone = next((c for c in db.contacts(request.state.desk) if c["id"] == cid), None)
+        team.event(me["team"], me["name"], f"Took {(gone or {}).get('name') or (gone or {}).get('company') or 'an entry'} off the do-not-contact list")
     db.delete_contact(request.state.desk, cid)
     return {"ok": True}
 
 
 @app.put("/api/seller")
 async def put_seller(request: Request):
+    only(request, "admin", say="Only an admin can change what the team sells.")
     try:
         raw = text.plain(await request.json())
     except ValueError:
@@ -870,7 +1010,7 @@ async def put_seller(request: Request):
     if not isinstance(raw, dict):
         raise HTTPException(422, "Nothing to save.")
     if raw.get("reset"):
-        keep_seller(request.state.desk, pick="loopback", own=None)
+        keep_seller(request.state.desk, pick="loopback", own=None, tuned=None)
         return seller.default()
     for k, say in (("company", "Add the name of your product or company."), ("one_line", "Say in one sentence what it does."), ("sender", "Add who signs the messages.")):
         if not str(raw.get(k) or "").strip():
@@ -902,7 +1042,8 @@ def put_style(request: Request, body: Style):
 def forget_me(request: Request, response: Response):
     """Everything this browser has stored here, gone for good."""
     db.forget(request.state.desk)
-    response.delete_cookie("desk", path="/")
+    if not request.state.user:
+        response.delete_cookie("desk", path="/")
     return {"ok": True}
 
 
@@ -958,6 +1099,222 @@ async def read_seller(request: Request, body: Act):
         raise HTTPException(503, str(e))
     old = seller.opened(db.seller(request.state.desk))["own"] or {}
     return {**seller.clean({**old, **r.model_dump(), "proofs": []}), "sender": old.get("sender", "")}
+
+
+# Points that follow replies ----------------------------------------------------------------
+def heard(request: Request) -> list[dict]:
+    """In a team, everybody's replies count together."""
+    me = request.state.user
+    return learn.rows([r for d in (team.desks(me["team"]) if me else [request.state.desk]) for r in db.runs(d, 1000)])
+
+
+def points_now(did: str) -> dict:
+    saved = db.seller(did) or {}
+    s = seller.chosen(saved) or seller.ready("loopback")
+    return s["weights"] if s["id"] == "own" else saved.get("tuned") or DEFAULT_WEIGHTS
+
+
+@app.get("/api/tuning")
+def tuning(request: Request, example: int = 0):
+    now = points_now(request.state.desk)
+    me = request.state.user
+    return {**learn.suggest(learn.example() if example else heard(request), DEFAULT_WEIGHTS if example else now), "example": bool(example), "tuned": bool((db.seller(request.state.desk) or {}).get("tuned")), "may": not me or me["role"] == "admin"}
+
+
+@app.post("/api/tuning/{action}")
+def tune(request: Request, action: str):
+    me, did = only(request, "admin", say="Only an admin can change the points."), request.state.desk
+    saved = seller.opened(db.seller(did))
+    own = saved.get("own")
+    if action == "apply":
+        got = learn.suggest(heard(request), points_now(did))
+        if not got["ready"]:
+            raise HTTPException(422, got["say"])
+        w = got["weights"]
+    elif action == "reset":
+        w = None
+    else:
+        raise HTTPException(404, "That action doesn't exist.")
+    keep_seller(did, pick=saved["pick"], tuned=w, own={**own, "weights": w or seller.default()["weights"]} if own else None)
+    if me:
+        team.event(me["team"], me["name"], "Let the points follow the replies" if w else "Set the points back to the start")
+    return selling(did)
+
+
+# CRM ---------------------------------------------------------------------------------------
+@app.get("/api/crm")
+def crm_state(request: Request):
+    me = request.state.user
+    t = team.team(me["team"]) if me else {}
+    return {"team": bool(me), "may": bool(me and me["role"] == "admin"), "hubspot": bool(t.get("hubspot")), "since": t.get("hubspot_at"), "can": bool(config.SECRET), "imported": sum(bool(c.get("crm")) for c in db.contacts(request.state.desk))}
+
+
+@app.put("/api/crm/hubspot")
+async def connect(request: Request, body: Act):
+    me = member(request)
+    only(request, "admin", say="Only an admin can connect the CRM.")
+    guard.spend("crm", request.state.who, request.state.desk, 1, 20, 3600, "That's a lot of tries. Wait an hour.")
+    token = body.value.strip()
+    kept = crm.closed(token)
+    if not crm.looks_right(token):
+        raise HTTPException(422, "That doesn't look like a HubSpot key. It's the access token of a private app, and usually starts with pat-.")
+    await crm.test(token)
+    t = team.team(me["team"])
+    t.update(hubspot=kept, hubspot_at=time.time())
+    team.save_team(t)
+    team.event(me["team"], me["name"], "Connected HubSpot")
+    return crm_state(request)
+
+
+@app.delete("/api/crm/hubspot")
+def disconnect(request: Request):
+    me = member(request)
+    only(request, "admin", say="Only an admin can disconnect the CRM.")
+    t = team.team(me["team"])
+    t.pop("hubspot", None)
+    t.pop("hubspot_at", None)
+    team.save_team(t)
+    team.event(me["team"], me["name"], "Disconnected HubSpot")
+    return crm_state(request)
+
+
+@app.post("/api/crm/file")
+async def crm_file(request: Request):
+    """An export from any CRM. Only people and companies to skip or ask about are kept, and a new file replaces the last one."""
+    me = only(request, "admin", say="Only an admin can add a CRM file.")
+    data, name = await request.body(), unquote(request.headers.get("x-file-name", ""))[:200]
+    try:
+        async with asyncio.timeout(60):
+            _, blocks, _ = await asyncio.to_thread(files.open_file, data, name)
+            rows, count = await asyncio.to_thread(crm.from_rows, crm.rows_of(text.plain(blocks)))
+    except (files.CantRead, crm.Trouble) as e:
+        raise HTTPException(422, str(e))
+    except Exception:
+        traceback.print_exc()
+        raise HTTPException(422, "This file can't be opened. Save it as CSV or Excel and try again.")
+    did = request.state.desk
+    old = [c for c in db.contacts(did) if c.get("crm")]
+    if len(db.contacts(did)) - len(old) + len(rows) > 5000:
+        raise HTTPException(422, f"That's {len(rows)} people and companies to skip. 5,000 is the most.")
+    await asyncio.to_thread(db.swap_contacts, did, rows)
+    if me:
+        team.event(me["team"], me["name"], f"Added a CRM file: {len(rows)} to skip or ask about")
+    return {"read": count["read"], "kept": len(rows), "by": {k: sum(r["status"] == k for r in rows) for k in STATUS}}
+
+
+# Team --------------------------------------------------------------------------------------
+class Person(Clean):
+    team: str = Field("", max_length=80)
+    name: str = Field("", max_length=80)
+    email: str = Field("", max_length=140)
+    password: str = Field("", max_length=300)
+    code: str = Field("", max_length=100)
+    role: str = Field("", max_length=20)
+
+
+def signed(response: Response, token: str) -> dict:
+    response.set_cookie("sess", token, max_age=team.DAYS * 86400, httponly=True, samesite="lax", secure=config.SECURE_COOKIE)
+    return {"ok": True}
+
+
+@app.post("/api/team/start")
+def team_start(request: Request, response: Response, body: Person):
+    if request.state.user:
+        raise HTTPException(422, "You're already signed in.")
+    guard.spend("signup", request.state.who, request.state.guest, 1, 10, 86400, "That's a lot of new accounts for one day. Try again tomorrow.")
+    return signed(response, team.start(body.team, body.name, body.email, body.password, request.state.guest))
+
+
+@app.post("/api/team/signin")
+def team_signin(request: Request, response: Response, body: Person):
+    return signed(response, team.sign_in(body.email, body.password, request.state.who))
+
+
+@app.post("/api/team/signout")
+def team_signout(request: Request, response: Response):
+    team.sign_out(request.cookies.get("sess", ""))
+    response.delete_cookie("sess", path="/")
+    return {"ok": True}
+
+
+@app.get("/api/team/invite/{code}")
+def team_invited(request: Request, code: str):
+    guard.spend("invite", request.state.who, request.state.guest, 1, 60, 3600, "Too many tries. Wait an hour.")
+    i = team.invited(code)
+    return {"team": team.team(i["team"])["name"], "role": team.ROLES[i["role"]], "by": i["by"], "reset": bool(i["reset"])}
+
+
+@app.post("/api/team/join")
+def team_join(request: Request, response: Response, body: Person):
+    guard.spend("invite", request.state.who, request.state.guest, 1, 60, 3600, "Too many tries. Wait an hour.")
+    return signed(response, team.join(body.code, body.name, body.email, body.password))
+
+
+@app.get("/api/team")
+def team_page(request: Request):
+    me = member(request)
+    t, lead = team.team(me["team"]), me["role"] in ("manager", "admin")
+    out = {"me": me_of(request), "name": t["name"], "approvals": t.get("approvals", True), "roles": team.ROLES, "members": [{k: m[k] for k in ("id", "name", "email", "role", "since")} for m in team.members(me["team"])], "asked": [], "runs": [], "events": []}
+    if lead:
+        out["asked"] = [{**brief(r), "by": n, "at": r["asked"]["at"]} for n, r in team.asked(me["team"])]
+        for d, n in team.desks(me["team"]).items():
+            rs = db.runs(d, 300)
+            out["runs"].append({"name": n, "runs": len(rs), "drafts": sum(bool(r["drafts"]) for r in rs), "approved": sum(bool(engine.approved(r)) for r in rs), "answers": sum(bool(x.get("reply")) for r in rs for x in r["drafts"].values())})
+        out["events"] = team.events(me["team"])
+    return out
+
+
+@app.post("/api/team/invite")
+def team_invite(request: Request, body: Person):
+    me = member(request)
+    only(request, "admin", say="Only an admin can invite people.")
+    return {"path": f"/join/{team.invite(me, body.role)}"}
+
+
+@app.put("/api/team/settings")
+def team_settings(request: Request, body: Act):
+    me = member(request)
+    only(request, "admin", say="Only an admin can change this.")
+    t = team.team(me["team"])
+    t["approvals"] = body.value == "on"
+    team.save_team(t)
+    team.event(me["team"], me["name"], "Managers now approve first" if t["approvals"] else "Reps now approve their own messages")
+    return {"ok": True}
+
+
+@app.put("/api/team/member/{uid}")
+def team_role(request: Request, uid: str, body: Person):
+    only(request, "admin", say="Only an admin can change roles.")
+    team.set_role(member(request), uid, body.role)
+    return {"ok": True}
+
+
+@app.post("/api/team/member/{uid}/reset")
+def team_reset(request: Request, uid: str):
+    me = member(request)
+    only(request, "admin", say="Only an admin can do this.")
+    u = team._other(me, uid)
+    team.event(me["team"], me["name"], f"Made a new-password link for {u['name']}")
+    return {"path": f"/join/{team.invite(me, u['role'], reset=uid)}"}
+
+
+@app.delete("/api/team/member/{uid}")
+def team_remove(request: Request, uid: str):
+    me = member(request)
+    if uid != me["id"]:
+        only(request, "admin", say="Only an admin can remove people.")
+    team.remove(me, uid)
+    return {"ok": True}
+
+
+@app.post("/api/team/close")
+def team_close(request: Request, response: Response, body: Person):
+    me = member(request)
+    only(request, "admin", say="Only an admin can delete the team.")
+    guard.spend("close", request.state.who, request.state.desk, 1, 5, 900, "Too many tries. Wait 15 minutes.")
+    team.close(me, body.password)
+    response.delete_cookie("sess", path="/")
+    return {"ok": True}
 
 
 @app.get("/healthz")

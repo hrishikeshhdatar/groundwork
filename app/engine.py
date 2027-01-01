@@ -5,14 +5,14 @@ import time
 import traceback
 from datetime import date
 
-from . import cases, config, db, meter, profile, seller
+from . import cases, config, crm, db, meter, profile, seller
 from .llm import AIProblem, ask
 from .rules import dates, drafts, names, situation
 from .rules.score import channel_for
 from .rules.text import around, without_steering
 from .sources import apis, linkedin
 from .sources import page as pages
-from .steps import draft, identity, records, research, who
+from .steps import closer, draft, identity, records, research, who
 
 STEPS = [("records", "May we write?"), ("person", "Right person?"), ("research", "What's new?"), ("proof", "Is it true?"), ("hook", "Which hook?"), ("draft", "The message"), ("review", "Your call")]
 STEP_LIMIT = 170  # Seconds for one step.
@@ -20,7 +20,7 @@ RECENT_DAYS = 60  # Don't write to the same person again within this time withou
 WATCH_DAYS = 45  # Somebody without a good reason gets another look after this.
 FRESH_DAYS = 7  # After this, a finished check is no longer proof of who works where.
 BEAT, SILENCE = 6, 35  # Seconds between signs of life, and how long without one before somebody else may take a run over.
-_slots = asyncio.Semaphore(3)
+_slots = asyncio.Semaphore(max(3, config.BULK_AT_ONCE))
 _tasks: dict[str, asyncio.Task] = {}
 
 
@@ -170,6 +170,13 @@ def finish(run, step, result, state="done"):
 async def _records(desk, run, say, brain):
     say("Checking the do-not-contact list, customers and open deals")
     contacts = db.contacts(desk) + (cases.CONTACTS if run["mode"] == "saved" else [])
+    if run["mode"] == "live":
+        try:
+            if known := await crm.look(desk, run["prospect"]):
+                say(f"HubSpot knows {len(known)} {'thing' if len(known) == 1 else 'things'} that matter here")
+                contacts = contacts + known
+        except crm.Trouble as e:  # Somebody may have opted out there, so not knowing means not going on.
+            raise AIProblem(f"{e} So nobody can say if this person is a customer or has opted out. Nothing was looked up.")
     stop = records.check(run["prospect"], contacts, seller_of(desk, run))
     if not stop and run["mode"] == "live" and run["prospect"]["name"] and not run.get("again_of"):
         stop = records.recent(run, db.runs(desk), RECENT_DAYS)
@@ -238,6 +245,12 @@ async def _person(desk, run, say, brain):
 
     if not p["name"]:
         picks = identity.suggest(people, seller_of(desk, run))
+        if not picks and run["mode"] == "live" and config.HAS_SEARCH and seller_of(desk, run)["problems"]:
+            say("No team page helps, so looking for who runs the work your product touches")
+            try:
+                picks = await closer.search(p["company"], p["website"], seller_of(desk, run))
+            except apis.SearchDown as e:
+                say(str(e), "warn")
         run.update(status="question", headline=f"Who at {p['company']}?", question={"kind": "pick", "title": f"Who at {p['company']}?", "text": ("You gave a company, not a person. These people run the work your product touches." if seller_of(desk, run)["problems"] else "You gave a company, not a person. These people lead it.") if picks else
                    "You gave a company, not a person, and its team page couldn't be read. Add a name and run it again.",
                    "options": [{"id": f"pick{i}", "label": x["name"], "detail": x["role"], "name": x["name"], "role": x["role"]} for i, x in enumerate(picks)] + [identity.drop()]})
@@ -442,6 +455,16 @@ def colleagues(desk: str, run: dict, days: int = 30) -> list[dict]:
     return out
 
 
+def near_by(desk: str, run: dict) -> None:
+    """For somebody who runs the whole company, or when there's no reason to write: who is nearer to the problem?"""
+    s, p = seller_of(desk, run), run["person"]
+    if run["mode"] != "live" or not s["problems"] or run.get("closer", {}).get("looked"):
+        return
+    boss = "whole_company" in p["functions"]
+    if boss or run["status"] == "held":
+        run["closer"] = {"boss": boss, "looked": False, "people": closer.on_page((run.get("team") or {}).get("people") or [], s, p["name"])}
+
+
 def same_reason(a: dict, b: dict) -> bool:
     return drafts._run(a["quote"], b["quote"]) >= 5 or bool(a["url"]) and a["url"] == b["url"] and drafts._run(a["headline"], b["headline"]) >= 2
 
@@ -469,6 +492,7 @@ async def _hook(desk, run, say, brain):
             "Hooks were found, but none passed. A thin reason reads as an excuse to sell." if run["hooks"] else f"{len(run['docs'])} pages and posts were read, and none says anything that leads to what you sell." if len(run["docs"]) > 2 else "Nothing public was found about this person or their team.")
         run.update(status="held", headline=title, question={"kind": "held", "title": title, "text": why + " If you know something, paste it below and the process will judge it like any other source.", "options": [],
                    "again": dates.iso(date.fromordinal(date.today().toordinal() + WATCH_DAYS))})
+        near_by(desk, run)
         run["watch"] = {"on": run["question"]["again"], "n": (run.get("looked") or {}).get("n", 0) + 1}
         finish(run, "hook", "Nothing gets written", "stopped")
         note(run, "Code", title)
@@ -485,6 +509,7 @@ async def _hook(desk, run, say, brain):
         who = used(top)["name"]
         say(f"{who} at the same company gets the same reason, and no other reason passed", "warn")
         run["shared"] = {"name": who, "avoided": False, "headline": top["headline"]}
+    near_by(desk, run)
     ch, why = channel_for(top["points"]["total"], top["kind"])
     run["advice"] = {"channel": ch, "why": why}
     run["pick"] = top["id"]

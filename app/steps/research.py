@@ -37,6 +37,7 @@ Rules
 - Choose a problem only if the quote itself shows it, and copy those words. Otherwise say none.
 - One clear sentence per quote, at most 30 words. Never join two quotes or include “says …”.
 - A document can be in any language. Copy the quote in that language, and say in english what it means.
+- For somebody who runs the whole company, look for what they say isn't working, what they want to change this year, or what they ask of their teams. General views on a market or on technology don't count.
 - Leave out advertising: what their own product does, a slogan, a campaign, praise from a partner. It shows nothing they need.
 - List in tools only a product that does the same job as ours. A help desk, an HR system or a CRM isn't one, unless we sell that.
 - In why, write “they”, never “he” or “she”.
@@ -64,6 +65,7 @@ async def gather(person: dict, website: str, home_code: str, say, trouble: list[
     plan = [
         apis.search(f"{n} {c} interview", n=5),
         apis.search(f"{n} {c} podcast webinar conference speaker", n=4),
+        *([apis.search(f"{n} {c} letter to shareholders employees customers priorities {year}", n=4)] if "whole_company" in (person.get("functions") or []) else []),  # Chief executives say what worries them in letters and results calls.
         apis.search(f"{n} {c}", domains=["youtube.com"], n=3),
         apis.search(f"{c} news", topic="news", days=180, n=5),
         apis.search(f"{c} layoffs OR lawsuit OR breach {year}", topic="news", days=180, n=3),

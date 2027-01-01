@@ -55,6 +55,7 @@ async function route() {
   document.querySelectorAll(".top nav a").forEach((a) => (a.getAttribute("href") === path || (path.startsWith("/bulk") && a.getAttribute("href") === "/")) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   try {
     boot ||= await api("/api/boot");
+    account();
     pump();
     const run = path.match(/^\/runs\/(\w+)$/);
     if (run) await runPage(run[1]);
@@ -65,6 +66,8 @@ async function route() {
     else if (path === "/what-you-sell") { Object.assign(boot, await api("/api/boot")); sellerPage(); }
     else if (path === "/how-it-works") how();
     else if (path === "/accuracy") await accuracy();
+    else if (path === "/team") await teamPage();
+    else if (path.startsWith("/join/")) await joinPage(path.slice(6));
     else await home();
   } catch (x) { main.innerHTML = `<div class="sheet stack"><h1>This page can't be shown</h1><p>${esc(x.message)}</p><a class="btn" href="/" data-go>Start a new prospect</a></div>`; }
   const at = fresh && performance.getEntriesByType("navigation")[0]?.type === "reload" ? Number(sessionStorage.getItem(`at:${path}`)) || 0 : 0;
@@ -241,18 +244,22 @@ function drawRun(run) {
     ${run.batch ? `<p class="small row fromlist"><a href="/bulk/${run.batch.id}" data-go>Back to ${esc(run.batch.title)}</a>${run.busy ? "" : '<button class="btn plain" id="nextup">Next one that needs you</button>'}</p>` : ""}
     ${["paused", "found"].includes(run.status) ? `<section class="sheet stack"><h2>${esc(run.headline)}</h2><p>${run.status === "found" ? "You asked to check the person only. Nothing has been researched or written yet." : "You paused the list before its turn came."}</p><button class="btn main" id="carry">${run.status === "found" ? "Look for a reason to write" : "Carry on with this one"}</button></section>` : ""}
     ${run.looked && !run.busy && run.looked.new !== undefined ? `<p class="tip">Second look. ${run.looked.new ? `${plural(run.looked.new, "page")} ${run.looked.new === 1 ? "is" : "are"} new` : "Nothing new has been published"} since ${when(run.looked.at)}. <a href="/runs/${esc(run.looked.from)}" data-go>See the first look</a></p>` : ""}
+    ${run.owner ? `<p class="tip"><b>${esc(run.owner)}'s run.</b> ${run.asked ? `${esc(run.asked.by)} asked for your approval ${esc(when(run.asked.at))}. Approve it, change it, or send it back.` : "You can read it, edit the message and approve it."}</p>` : ""}
+    ${!run.owner && run.asked ? `<p class="tip"><b>Waiting for a manager.</b> You asked ${esc(when(run.asked.at))}. If you change the message, ask again.</p>` : ""}
+    ${!run.owner && run.sent_back ? `<p class="tip"><b>${esc(run.sent_back.by)} sent this back.</b> ${esc(run.sent_back.why || "No reason was given.")}</p>` : ""}
     ${run.question ? question(run) : ""}
     ${run.status === "rejected" ? `<section class="sheet stack"><h2>${esc(run.headline)}</h2><a class="btn" href="/" data-go>Next prospect</a></section>` : ""}
     ${run.notice ? `<p class="tip">${esc(run.notice)}</p>` : ""}
     ${run.stale ? `<section class="sheet ask"><h2>This was checked more than a week ago</h2><p class="lede">People change jobs and news breaks. Check it again before you approve it.</p><button class="btn main gap" id="recheck">Check again</button></section>` : ""}
     ${done ? desk(run) : ""}
+    ${!run.busy ? nearer(run) : ""}
     ${!run.busy && run.hooks.length ? hooksList(run) : ""}
     ${linkedInCard(run)}
     ${!run.busy && per ? identity(run) : ""}
-    ${!run.busy && ["ready", "approved", "held", "question", "stopped"].includes(run.status) && (run.pick || run.hooks.length) ? otherSellers(run) : ""}
+    ${!run.busy && ["ready", "approved", "held", "question", "stopped"].includes(run.status) && (run.pick || run.hooks.length) && !run.owner ? otherSellers(run) : ""}
     ${!run.busy && run.working_ms > 500 ? `<p class="small quiet">${spent(run)}</p>` : ""}
     ${!run.busy ? `<details class="sheet"><summary>Everything that happened</summary><ul class="log">${boot.steps.flatMap(([k, label]) => run.steps[k].log.map((l) => `<li class="${esc(l.tone)}"><b>${esc(label)}</b> ${esc(l.text)}</li>`)).join("")}${run.history.map((h) => `<li><b>${esc(h.who)}</b> ${esc(h.what)}, ${esc(when(h.at))}</li>`).join("")}</ul></details>
-    <button class="btn plain" id="delete">Delete this run</button>` : ""}
+    ${run.owner ? "" : '<button class="btn plain" id="delete">Delete this run</button>'}` : ""}
   </div></div>`;
   wire(run);
 }
@@ -311,7 +318,7 @@ async function toClipboard(words) {
 function desk(run) {
   const d = run.drafts[run.channel], h = run.hooks.find((x) => x.id === d.hook), c = run.channel;
   const short = { email: "Email", li_note: "LinkedIn note", li_message: "LinkedIn message", followup: "Follow-up", call: "Call opener" };
-  const tabs = Object.entries(boot.channels).map(([k]) => `<button role="tab" aria-selected="${k === c}" data-channel="${k}" ${k === "followup" && !run.followup ? 'disabled title="Needs a second hook that passed"' : ""}>${short[k]}</button>`).join("");
+  const tabs = Object.entries(boot.channels).map(([k]) => `<button role="tab" aria-selected="${k === c}" data-channel="${k}" ${k === "followup" && !run.followup ? 'disabled title="Needs a second hook that passed"' : run.owner && k !== c ? "disabled" : ""}>${short[k]}</button>`).join("");
   const body = d.sentences.map((s) => s.source === d.hook ? `<mark data-link>${esc(s.text)}</mark>` : /^S\d/.test(s.source || "") ? `<span class="sold" title="From what you said about your product">${esc(s.text)}</span>` : esc(s.text));
   const paras = c === "email" && body.length > 3 ? [body[0], body.slice(1, -1).join(" "), body.at(-1)] : [body.join(" ")];
   const bad = d.checks.filter((x) => !x.ok), ok = d.checks.filter((x) => x.ok), approved = run.status === "approved";
@@ -322,8 +329,8 @@ function desk(run) {
     <form id="editor" class="stack hide">${d.subject || ["email", "followup"].includes(c) ? `<label>Subject<input name="subject" value="${esc(d.subject)}"></label>` : ""}<label>Message<textarea name="text" rows="8">${esc(d.sentences.map((s) => s.text).join(" "))}</textarea></label><label class="tick"><input type="checkbox" name="vouched"><span>I added facts the app can't see, and I vouch for them</span></label><div id="live"></div><div class="row"><button class="btn main">Save changes</button><button type="button" class="btn plain" id="cancel">Cancel</button></div></form>
     <div class="actions stack" id="actions">
       ${run.care && !approved ? `<div class="tip"><b>Handle with care.</b> ${run.care.news.map((n) => `${esc(n.what)}, ${esc(n.when)}`).join(". ")}. The message stays off it and avoids words that would hurt.<label class="tick gap"><input type="checkbox" id="read"><span>I've read the message with this in mind</span></label></div>` : ""}
-      ${approved ? `<p><b>Approved.</b> The app sends nothing. Copy it and send it yourself.</p><div class="row"><button class="btn main" id="copy">Copy draft</button>${["email", "followup"].includes(c) ? `<a class="btn" id="gmail" target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(plainText(run, false))}">Open in Gmail</a><a class="btn" id="mail" href="mailto:?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(plainText(run, false))}">Open in mail app</a>` : ""}<button class="btn plain" id="reopen">Change it</button></div><div class="row gap replies"><b>What came back?</b>${[["yes", "Interested"], ["no", "A no"], ["none", "No answer"]].map(([k, l]) => `<button class="btn${d.reply?.value === k ? " main" : ""}" data-reply="${k}" aria-pressed="${d.reply?.value === k}">${l}</button>`).join("")}</div>`
-      : `<div class="row"><button class="btn main" id="approve">Approve</button><button class="btn" id="copy">Copy draft</button><button class="btn" id="edit">Edit</button><button class="btn plain" id="ask">Ask for a change</button><button class="btn plain" id="reject">Turn down</button></div>
+      ${approved ? `<p><b>Approved.</b> The app sends nothing. Copy it and send it yourself.</p><div class="row"><button class="btn main" id="copy">Copy draft</button>${["email", "followup"].includes(c) ? `<a class="btn" id="gmail" target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(plainText(run, false))}">Open in Gmail</a><a class="btn" id="mail" href="mailto:?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(plainText(run, false))}">Open in mail app</a>` : ""}${run.crm && !run.owner ? `<button class="btn" id="crm"${d.in_crm ? " disabled" : ""}>${d.in_crm ? "Saved to HubSpot" : "Save to HubSpot"}</button>` : ""}<button class="btn plain" id="reopen">Change it</button></div>${d.approved_by ? `<p class="small quiet">Approved by ${esc(d.approved_by)}.</p>` : ""}<div class="row gap replies${run.owner ? " hide" : ""}"><b>What came back?</b>${[["yes", "Interested"], ["no", "A no"], ["none", "No answer"]].map(([k, l]) => `<button class="btn${d.reply?.value === k ? " main" : ""}" data-reply="${k}" aria-pressed="${d.reply?.value === k}">${l}</button>`).join("")}</div>`
+      : `${run.owner ? `<div class="row"><button class="btn main" id="approve">Approve</button><button class="btn" id="edit">Edit</button></div>${run.asked ? '<form id="back" class="stack"><label>Or send it back <span class="quiet">and say what should change</span><input name="text" maxlength="300"></label><button class="btn">Send back</button></form>' : ""}` : `<div class="row"><button class="btn main" id="approve"${run.gate && run.asked ? " disabled" : ""}>${run.gate ? (run.asked ? "Waiting for approval" : "Ask for approval") : "Approve"}</button>${run.gate ? "" : '<button class="btn" id="copy">Copy draft</button>'}<button class="btn" id="edit">Edit</button><button class="btn plain" id="ask">Ask for a change</button><button class="btn plain" id="reject">Turn down</button></div>`}
       <form id="change" class="stack hide"><label>What should change?<input name="text" required maxlength="400" placeholder="Shorter, and ask about the timing"></label><button class="btn">Rewrite it</button></form>
       <form id="no" class="stack hide"><label>Why? <span class="quiet">optional. Later drafts learn from it</span><input name="text" maxlength="120"></label><div class="row"><button class="btn">Turn down</button><button type="button" class="btn plain" id="optout">They asked not to be contacted</button></div></form>`}
     </div></div></section>
@@ -351,7 +358,7 @@ function coworkers(run) {
 
 // The same model, the same product, and nothing else to go on.
 function beside(run) {
-  if (run.seller.id === "none" || !["email", "li_message"].includes(run.channel) || (!run.plain && !boot.keys.ai)) return "";
+  if (run.owner || run.seller.id === "none" || !["email", "li_message"].includes(run.channel) || (!run.plain && !boot.keys.ai)) return "";
   const p = run.plain, d = run.drafts[run.channel];
   if (!p) return '<section class="sheet" id="beside"><h2>Is the research worth it?</h2><p class="quiet small">See what the same AI writes when it gets only the name, the job and your product.</p><div class="row gap"><button class="btn" id="plain">Write the plain version</button></div></section>';
   const paras = [[]]; p.parts.forEach((x) => { paras.at(-1).push(x); if (x.end) paras.push([]); });
@@ -361,6 +368,15 @@ function beside(run) {
   <details class="small gap"><summary>What the plain version was asked</summary><p class="gap pre">${esc(p.asked)}</p><p class="quiet">Same model, same product. It got no sources and no rules, and nothing in its answer was changed.</p></details></section>`;
 }
 
+// A chief executive rarely has the problem on their own desk.
+function nearer(run) {
+  const c = run.closer; if (!c || run.owner || !["ready", "held", "approved"].includes(run.status)) return "";
+  const first = run.prospect.name.split(" ")[0];
+  return `<section class="sheet"><h2>${c.boss ? "Somebody nearer to the problem" : "Somebody else there"}</h2><p class="small quiet">${c.boss ? `${esc(first)} runs the whole company, so this problem sits on somebody else's desk. People who have it every day answer more often.` : `There's no good reason to write to ${esc(first)}. One of these may have the problem you solve.`}</p>
+  ${c.people.length ? `<ul class="people gap">${c.people.map((p, i) => `<li><div><b>${esc(p.name)}</b><br><span>${esc(p.role)}</span><br><span class="small quiet">${link(p.url) ? `<a href="${link(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.seen)}</a>` : esc(p.seen)}</span></div><button class="btn" data-switch="${i}">Research ${esc(p.name.split(" ")[0])}</button></li>`).join("")}</ul><p class="small quiet gap-s">A name here is a lead, not proof. Each one goes through every check, and uses one live search.</p>` : c.looked ? '<p class="gap-s">Nobody was found who clearly works there and runs this.</p>' : ""}
+  ${!c.looked ? `<div class="row gap"><button class="btn" id="closer">${c.people.length ? "Look for more" : "Find out who runs this"}</button></div>` : ""}</section>`;
+}
+
 function hooksList(run) {
   const chosen = run.hooks.filter((h) => !h.failed).length;
   return `<section><h2>${chosen ? "Every hook it considered" : "What it found, and why none of it is good enough"}</h2><p class="small quiet">${plural(chosen, "hook")} passed, ${run.hooks.length - chosen} turned down. Points are out of 100, and ${run.seller.enough} is the least.${run.seller.id === "none" ? " You skipped what you sell, so they count only the person, how personal it is and how fresh." : ""}</p>
@@ -368,8 +384,8 @@ function hooksList(run) {
     <details class="small"><summary>Show the evidence</summary>${h.quote ? `<p class="quote">“${esc(h.quote)}”</p>${h.english ? `<p><b>In English.</b> ${esc(h.english)}</p>` : ""}` : '<p class="gap">The words aren\'t shown, because this is private.</p>'}${link(h.url) ? `<p><a href="${link(h.url)}" target="_blank" rel="noopener noreferrer">${esc(h.source_title)}</a></p>` : ""}
     <div class="parts">${[["relevance", "Matters to their job"], ["fit", "Leads to what you sell"], ["closeness", "How personal"], ["freshness", "How fresh"]].filter(([k]) => k !== "fit" || run.seller.id !== "none").map(([k, l]) => `<div><b>${h.points[k]}</b>${l}</div>`).join("")}</div>
     <ul class="checks">${h.gates.map((g) => `<li class="${g.ok ? "" : "no"}">${esc(g.label)}</li>`).join("")}</ul></details></div>
-    <div class="row">${!h.failed && h.id !== run.pick && run.status === "ready" ? `<button class="btn" data-pick="${h.id}">Use this one</button>` : h.id === run.pick ? '<span class="badge">In use</span>' : ""}</div></li>`).join("")}</ol>
-  ${run.status === "ready" ? `<details class="sheet gap"><summary>Know something the app couldn't see?</summary>${noteForm()}</details>` : ""}</section>`;
+    <div class="row">${!h.failed && h.id !== run.pick && run.status === "ready" && !run.owner ? `<button class="btn" data-pick="${h.id}">Use this one</button>` : h.id === run.pick ? '<span class="badge">In use</span>' : ""}</div></li>`).join("")}</ol>
+  ${run.status === "ready" && !run.owner ? `<details class="sheet gap"><summary>Know something the app couldn't see?</summary>${noteForm()}</details>` : ""}</section>`;
 }
 
 function wire(run) {
@@ -383,6 +399,10 @@ function wire(run) {
   main.querySelectorAll("[data-link]").forEach((m) => { const set = (v) => main.querySelectorAll("[data-link]").forEach((x) => x.classList.toggle("hot", v)); m.onmouseenter = () => set(true); m.onmouseleave = () => set(false); });
   main.querySelectorAll("[data-do]").forEach((b) => b.onclick = attempt(async () => { const r = await post(b.dataset.do); if (r.id !== id) go(`/runs/${r.id}`); else await again(); }));
   main.querySelectorAll("[data-reply]").forEach((b) => b.onclick = attempt(async () => { const on = b.getAttribute("aria-pressed") === "true"; await post("reply", { value: on ? "" : b.dataset.reply }); await again(); }));
+  on("#crm", async () => { await post("crm"); toast("Saved to HubSpot as a note. Nothing was sent to them."); await again(); });
+  on("#closer", async () => { await post("closer"); await again(); });
+  main.querySelectorAll("[data-switch]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await post("switch", { option: b.dataset.switch })).id}`)));
+  const back = $("#back"); if (back) back.onsubmit = attempt(async () => { await post("sendback", { text: back.text.value }); toast("Sent back."); go("/team"); });
   on("#plain", async () => { await post("plain"); await again(); });
   on("#recheck", async () => { await post("recheck"); await again(); });
   on("#retry", async () => { await post("retry"); await again(); });
@@ -428,7 +448,7 @@ const WAITS = ["ready", "question", "found"];
 let filter = kept.get("filter") || "all";
 async function dashboard() {
   title("Dashboard"); current = "dashboard";
-  const [s, runs, watch] = await Promise.all([api("/api/stats"), api("/api/runs"), api("/api/watch")]);
+  const [s, runs, watch, tune] = await Promise.all([api("/api/stats"), api("/api/runs"), api("/api/watch"), api(`/api/tuning${showing ? "?example=1" : ""}`)]);
   if (current !== "dashboard") return;
   if (!runs.length) { main.innerHTML = `<h1>No runs yet</h1><p class="lede">Runs, results and what they cost in time show up here.</p><div class="row gap"><button class="btn main" id="fill">Fill it with the examples</button><a class="btn" href="/" data-go>Start with a prospect</a></div><p class="small quiet gap">Runs belong to the browser that starts them, so a new visitor starts with an empty dashboard.</p>`; $("#fill").onclick = attempt(async () => { await api("/api/runs/examples", "POST"); dashboard(); }); return; }
   const id = s.identity, saved = s.seconds ? Math.max(0, Math.round(s.timed * (boot.byHand - s.seconds / 60))) : 0;
@@ -444,7 +464,7 @@ async function dashboard() {
     <div><b>${s.replies.sent ? `${s.replies.answered} of ${s.replies.sent}` : "–"}</b>${s.replies.sent ? `sent messages got an answer, and ${s.replies.yes} ${s.replies.yes === 1 ? "was" : "were"} interested` : "answers so far. Open an approved message and say what came back"}.</div>
     <div><b>${s.used ? s.used.searches : "–"}</b>${s.used ? `web searches for a typical live prospect, with ${s.used.ai} AI answers${s.used.tokens ? ` and about ${Math.round(s.used.tokens / 1000)} thousand tokens` : ""}` : "web searches for a typical live prospect, counted from your own runs"}.</div>
   </div>
-  ${s.replies.by.length ? `<section class="gap"><h2>Which reasons get answers</h2><p class="small quiet">${s.replies.sent < 30 ? "Too few to change anything yet. From about 30 on, move the weights under What you sell." : "Use this to set the weights under What you sell."}</p><div class="scroll"><table class="table"><thead><tr><th>Kind of reason</th><th>Sent</th><th>Answered</th><th>Interested</th></tr></thead><tbody>${s.replies.by.map((r) => `<tr><td>${esc(r.kind)}</td><td>${r.sent}</td><td>${r.answered}</td><td>${r.yes}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
+  ${tuning(tune)}
   ${watch.length ? `<section class="gap"><h2>People you're watching</h2><p class="small quiet">No good reason to write yet, or away. ${watch.some((w) => w.due) ? "The ones marked below are due for another look." : `The next one is due on ${day(watch[0].on)}.`} A look uses one live search, so it starts when you say so.</p><div class="scroll"><table class="table"><thead><tr><th>Prospect</th><th class="opt">Why not yet</th><th>Look again</th><th></th></tr></thead><tbody>${watch.map((w) => `<tr><td><a href="/runs/${w.id}" data-go><b>${esc(w.name)}</b></a><br><span class="small quiet">${esc([w.role, w.company].filter(Boolean).join(", "))}${w.mode === "saved" ? " (example)" : ""}</span></td><td class="opt">${esc(w.why)}</td><td>${w.due ? '<span class="state question">Due now</span>' : esc(day(w.on))}</td><td><button class="btn" data-look="${w.id}" aria-label="Look again for ${esc(w.name)}">Look again</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}
   ${s.turned_down.length ? `<section class="gap"><h2>Why hooks were turned down</h2><p class="small quiet">${s.turned_down.reduce((a, [, n]) => a + n, 0)} of ${s.hooks} hooks never made it into a message</p><ul class="bars gap">${s.turned_down.map(([k, n]) => `<li><span>${esc(k)}</span><i data-w="${(n / most) * 100}"></i><span>${n}</span></li>`).join("")}</ul></section>` : ""}
   <section class="gap"><div class="head"><h2>Runs</h2><div class="tabs">${Object.entries(groups).map(([k, v]) => `<button aria-selected="${k === filter}" data-filter="${k}">${v}</button>`).join("")}</div></div>
@@ -453,13 +473,26 @@ async function dashboard() {
   main.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { filter = b.dataset.filter; kept.set("filter", filter); dashboard(); });
   const open = runs.filter((r) => ["queued", "working"].includes(r.status));
   if (open.length) timer = setTimeout(() => current === "dashboard" && dashboard(), 1500);
-  main.insertAdjacentHTML("beforeend", '<p class="small quiet gap">Everything here belongs to this browser. Nobody else can open it. <button type="button" class="btn plain inline" id="forget">Delete all of it</button></p>');
+  main.insertAdjacentHTML("beforeend", `<p class="small quiet gap">${boot.me ? "These are your own runs. Managers and admins in your team can read them too." : "Everything here belongs to this browser. Nobody else can open it."} <button type="button" class="btn plain inline" id="forget">Delete all of it</button></p>`);
   $("#forget").onclick = attempt(async () => {
-    if (!confirm("Delete all runs, lists, your product, your style and the do-not-contact list from this browser's desk? It can't be undone.")) return;
+    if (!confirm(boot.me ? "Delete all your runs, lists and your style? The team's do-not-contact list and product stay. It can't be undone." : "Delete all runs, lists, your product, your style and the do-not-contact list from this browser's desk? It can't be undone.")) return;
     await api("/api/desk", "DELETE"); try { Object.keys(localStorage).filter((k) => k.startsWith("gw:")).forEach((k) => localStorage.removeItem(k)); } catch { /* Blocked. */ }
     boot = null; toast("Everything is deleted."); go("/");
   });
+  const tell = (id, f) => { const el = $(id); if (el) el.onclick = attempt(f); };
+  tell("#show", async () => { showing = !showing; await dashboard(); });
+  tell("#apply", async () => { if (confirm("Use these points for new runs? Runs you already have stay as they are.")) { Object.assign(boot, await api("/api/tuning/apply", "POST")); toast("New runs use these points."); await dashboard(); } });
+  tell("#untune", async () => { Object.assign(boot, await api("/api/tuning/reset", "POST")); toast("The points are back where they started."); await dashboard(); });
   main.querySelectorAll("[data-look]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await api(`/api/runs/${b.dataset.look}/look`, "POST", {})).id}`)));
+}
+
+let showing = false;
+// Points that follow replies. Shown first, used only when somebody agrees.
+function tuning(t) {
+  const can = t.ready && !t.example;
+  return `<section class="gap" id="tuning"><h2>Which reasons get answers</h2><p class="small quiet">${t.example ? `<b>Made-up numbers, to show how it works.</b> They can't be used.` : ""} ${esc(t.say)} ${t.example || t.ready ? "Groups with few messages move less, and under 8 they don't move at all." : 'After you approve a message, say on its page what came back.'}</p>
+  ${t.table.length ? `<div class="scroll gap-s"><table class="table"><thead><tr><th>Reason</th><th>Messages</th><th>Answered</th><th>Points now</th><th>${t.ready ? "Points that fit" : "Would change"}</th></tr></thead><tbody>${t.table.map((r, i) => `${!i || t.table[i - 1].g !== r.g ? `<tr><th colspan="5" scope="colgroup" class="small quiet">${esc(r.group)}</th></tr>` : ""}<tr><td>${esc(r.name)}</td><td>${r.sent}</td><td>${Math.round((r.answered / r.sent) * 100)}%</td><td>${r.now}</td><td>${t.ready ? `<b class="${r.new > r.now ? "up" : r.new < r.now ? "down" : ""}">${r.new}</b>` : "Not yet"}</td></tr>`).join("")}</tbody></table></div>` : ""}
+  <div class="row gap-s">${can ? (t.may ? '<button class="btn main" id="apply">Use these points</button>' : '<span class="small quiet">An admin can switch to these points.</span>') : ""}${t.tuned && t.may && !t.example ? '<button class="btn" id="untune">Back to the first points</button>' : ""}${!t.ready || t.example ? `<button class="btn plain" id="show">${t.example ? "Back to my replies" : "See it with made-up numbers"}</button>` : ""}</div></section>`;
 }
 
 // Bulk search ------------------------------------------------------------------------------
@@ -587,7 +620,7 @@ async function bulkList(id) {
     main.innerHTML = `<p class="small"><a href="/bulk" data-go>All lists</a></p><div class="head"><div><h1>${esc(b.title)}</h1><p class="quiet" role="status">${open ? `${done} of ${total} done${n("working") ? `, working on ${n("working")}` : ""}${n("paused") ? `, ${n("paused")} paused` : ""}` : `All ${total} done`}</p></div>
     <div class="row">${waits ? `<button class="btn main" data-f="next">Review the next one</button>` : ""}${n("queued") ? '<button class="btn" data-f="pause">Pause the rest</button>' : ""}${n("paused") ? '<button class="btn" data-f="carry">Carry on</button>' : ""}${n("failed") ? `<button class="btn" data-f="retry">Try ${n("failed")} failed again</button>` : ""}${n("found") && !n("queued") ? `<button class="btn" data-f="write">Research and write to ${n("found") === 1 ? "the one" : `all ${n("found")}`} confirmed</button>` : ""}<a class="btn" href="/api/bulk/${id}/results.csv" download>Download results</a></div></div>
     <div class="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}">${parts.map(([k, v]) => (v ? `<i class="${k}" data-w="${(v / total) * 100}"></i>` : "")).join("")}</div>
-    ${open && boot.held ? '<p class="small quiet">Keep this tab open while it works. You can move to other pages of the app. If you close it, the list carries on when you come back.</p>' : ""}
+    ${open && boot.held ? `<p class="small quiet">${boot.later ? "You can close this tab. The server carries on by itself, and the results are here when you come back." : "Keep this tab open while it works. You can move to other pages of the app. If you close it, the list carries on when you come back."}</p>` : ""}
     <div class="facts"><div><b>${n("ready", "approved")}</b>${n("ready", "approved") === 1 ? "draft" : "drafts"} written, ${n("approved")} approved</div><div><b>${n("question")}</b>${n("question") === 1 ? "needs" : "need"} your answer first</div><div><b>${n("held", "stopped", "rejected")}</b>got no message, on purpose</div>${n("found") ? `<div><b>${n("found")}</b>confirmed, not researched yet</div>` : ""}${n("failed") ? `<div><b>${n("failed")}</b>failed and can be tried again</div>` : ""}</div>
     <div class="tabs">${Object.entries(GROUPS).filter(([k, [, ...st]]) => k === "all" || k === show || n(...st)).map(([k, [l, ...st]]) => `<button aria-selected="${k === show}" data-f="g-${k}" data-g="${k}">${l} ${k === "all" ? total : n(...st)}</button>`).join("")}</div>
     <div class="scroll"><table class="table"><thead><tr><th>Order</th><th>Prospect</th><th>Status</th><th class="opt">Why this place</th><th class="opt">What happened</th><th class="opt">Reason to write</th></tr></thead><tbody>${b.runs.filter((r) => show === "all" || GROUPS[show].includes(r.status)).map((r) => `<tr><td class="place">${r.rank || ""}</td><td><a href="/runs/${r.id}" data-go data-f="${r.id}"><b>${esc(r.name)}</b></a><br><span class="small quiet">${esc([r.role, r.company].filter(Boolean).join(", "))}${r.mode === "saved" ? " (example)" : ""}</span></td><td><span class="state ${r.status}">${STATE[r.status]}</span></td><td class="opt">${esc(r.rank_why)}</td><td class="opt">${esc(r.headline)}</td><td class="opt">${r.hook ? `${esc(r.hook.text)} <span class="quiet nowrap">${r.hook.points} points</span>` : ""}</td></tr>`).join("") || '<tr><td colspan="6">Nothing in this group.</td></tr>'}</tbody></table></div>`;
@@ -608,18 +641,83 @@ async function bulkList(id) {
 async function contacts() {
   title("Do not contact");
   const list = await api("/api/contacts");
-  main.innerHTML = `<h1>People and companies to leave alone</h1><p class="lede">This list is checked first, before anything is looked up. In a company it would come from your CRM.</p>
+  main.innerHTML = `<h1>People and companies to leave alone</h1><p class="lede">This list is checked first, before anything is looked up. ${boot.me ? "Your whole team shares it." : ""}</p>
   <div class="start gap"><form class="sheet stack" id="add"><h2>Add someone</h2><div class="pair"><label>Name <span class="quiet">or leave empty for the whole company</span><input name="name"></label><label>Company<input name="company"></label></div>
   <label>Why<select name="status">${Object.entries(boot.statuses).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label><div class="pair"><label>Looked after by <span class="quiet">optional</span><input name="owner"></label><label>Note <span class="quiet">optional</span><input name="note"></label></div><button class="btn main">Add to the list</button></form>
-  <div>${list.length ? `<table class="table"><thead><tr><th>Who</th><th>Why</th><th></th></tr></thead><tbody>${list.map((c) => `<tr><td><b>${esc(c.name || "Everyone")}</b><br><span class="small quiet">${esc(c.company)}</span></td><td>${esc(boot.statuses[c.status])}${c.note ? `<br><span class="small quiet">${esc(c.note)}</span>` : ""}</td><td><button class="btn plain" data-off="${c.id}" aria-label="Remove ${esc(c.name || c.company)}">Remove</button></td></tr>`).join("")}</tbody></table>` : '<p class="quiet">The list is empty. When somebody asks you to stop, add them here, or use “They asked not to be contacted” when you turn a message down.</p>'}</div></div>`;
+  <div>${list.length ? `<table class="table"><thead><tr><th>Who</th><th>Why</th><th></th></tr></thead><tbody>${list.map((c) => `<tr><td><b>${esc(c.name || "Everyone")}</b><br><span class="small quiet">${esc(c.company)}</span></td><td>${esc(boot.statuses[c.status])}${c.note ? `<br><span class="small quiet">${esc(c.note)}</span>` : ""}</td><td>${boot.me && boot.me.role !== "admin" ? "" : `<button class="btn plain" data-off="${c.id}" aria-label="Remove ${esc(c.name || c.company)}">Remove</button>`}</td></tr>`).join("")}</tbody></table>` : '<p class="quiet">The list is empty. When somebody asks you to stop, add them here, or use “They asked not to be contacted” when you turn a message down.</p>'}</div></div>`;
+  const c = await api("/api/crm"), no = boot.me && boot.me.role !== "admin";
+  if (location.pathname !== "/do-not-contact") return;
+  main.insertAdjacentHTML("beforeend", `<section class="gap"><h2>From your CRM</h2><p class="lede">So nobody writes to a customer, an open deal or somebody who opted out.</p><div class="start two-up gap">
+  <div class="sheet stack"><h3>Add a file</h3><p>Export your contacts from HubSpot, Salesforce, Zoho or any other CRM, as CSV or Excel. It needs a name or a company, and a stage, a status or an opt-out column.</p><p class="small quiet">Only the people and companies to skip are kept. A new file replaces the last one.${c.imported ? ` ${plural(c.imported, "line")} came from your last file.` : ""}</p>${no ? '<p class="small">Only an admin can add a file.</p>' : '<label class="btn file">Choose a file<input type="file" id="crmfile" accept=".csv,.tsv,.xlsx,.xls,.txt"></label>'}</div>
+  <div class="sheet stack"><h3>Connect HubSpot</h3>${c.hubspot ? `<p><b>Connected.</b> Every live prospect is checked there first, and an approved message can be saved as a note.</p>${c.may ? '<button class="btn" id="unhook">Disconnect</button>' : ""}` : !c.team ? '<p>Every live prospect is checked there first, and an approved message can be saved as a note. This needs a team account, so nobody else can reach your CRM.</p><a class="btn" href="/team" data-go>Sign in or start a team</a>' : !c.may ? "<p>An admin can connect it.</p>" : !c.can ? "<p>This server needs APP_SECRET or a database before it can store a key.</p>" : `<form id="hook" class="stack"><label>Access token of a private app<input name="token" type="password" autocomplete="off" required minlength="20" maxlength="200" placeholder="pat-"></label><p class="small quiet">In HubSpot, make a private app that may read and write contacts and read companies. The token is stored encrypted and never shown again.</p><button class="btn">Connect</button></form>`}</div></div></section>`);
+  const pickFile = $("#crmfile"), hook = $("#hook"), unhook = $("#unhook");
+  if (pickFile) pickFile.onchange = attempt(async () => {
+    const f = pickFile.files[0]; if (!f) return;
+    if (f.size > 4e6) throw new Error("This file is too big. The most is 4 MB.");
+    const got = await fetch("/api/crm/file", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Groundwork": "1", "X-File-Name": encodeURIComponent(f.name) }, body: f }), d = await got.json().catch(() => ({}));
+    pickFile.value = "";
+    if (!got.ok) throw new Error(typeof d.detail === "string" ? d.detail : "This file can't be read.");
+    await contacts(); toast(`Read ${plural(d.read, "line")}. ${d.by.customer} customers, ${d.by.in_talks} in talks, ${d.by.do_not_contact} opted out.`);
+  });
+  if (hook) hook.onsubmit = attempt(async () => { await api("/api/crm/hubspot", "PUT", { value: hook.token.value }); toast("HubSpot is connected."); await contacts(); });
+  if (unhook) unhook.onclick = attempt(async () => { if (confirm("Disconnect HubSpot? Prospects are then no longer checked there.")) { await api("/api/crm/hubspot", "DELETE"); await contacts(); } });
   keepForm($("#add"), "contact");
   $("#add").onsubmit = attempt(async (e) => { await api("/api/contacts", "POST", Object.fromEntries(new FormData(e.target))); kept.drop("contact"); toast("Added to the list."); await contacts(); });
   main.querySelectorAll("[data-off]").forEach((b) => b.onclick = attempt(async () => { await api(`/api/contacts/${b.dataset.off}`, "DELETE"); await contacts(); }));
 }
 
+// Team -------------------------------------------------------------------------------------
+function account() {
+  const a = $("#account"); if (!a) return;
+  a.textContent = boot.me ? boot.me.name.split(" ")[0] : "Sign in"; a.title = boot.me ? `${boot.me.team}, ${boot.me.role}` : "";
+  if (location.pathname === "/team") a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+}
+const ROLE_SAYS = { rep: "Researches and writes. Asks for approval.", manager: "Also reads everybody's runs, and approves.", admin: "Also owns the members, the product, the CRM and the do-not-contact list." };
+const entered = async () => { boot = null; kept.drop("seller"); go("/team"); };
+const word = (now) => `<label>Password${now ? "" : ' <span class="quiet">at least 10 characters</span>'}<input name="password" type="password" required ${now ? "" : 'minlength="10"'} maxlength="200" autocomplete="${now ? "current" : "new"}-password"></label>`;
+async function teamPage() {
+  title("Team");
+  if (!boot.me) {
+    main.innerHTML = `<h1>Work on this as a team</h1><p class="lede">You don't need an account to use Groundwork. Without one, everything stays in this browser. With a team, everybody shares one do-not-contact list and one product, and a manager approves messages before they go out.</p>
+    <div class="start two-up gap"><form class="sheet stack" id="signin"><h2>Sign in</h2><label>Email<input name="email" type="email" required maxlength="120" autocomplete="username"></label>${word(true)}<button class="btn main">Sign in</button><p class="small quiet">Forgot your password? An admin of your team can make you a link for a new one.</p></form>
+    <form class="sheet stack" id="startteam"><h2>Start a team</h2><label>Team or company<input name="team" required maxlength="60" autocomplete="organization"></label><div class="pair"><label>Your name<input name="name" required maxlength="60" autocomplete="name"></label><label>Email<input name="email" type="email" required maxlength="120" autocomplete="username"></label></div>${word(false)}<button class="btn">Start the team</button><p class="small quiet">You become its admin, and your runs in this browser come along. Use a password you use nowhere else. No mail is sent, so note it down.</p></form></div>`;
+    $("#signin").onsubmit = attempt(async (e) => { await api("/api/team/signin", "POST", Object.fromEntries(new FormData(e.target))); await entered(); });
+    $("#startteam").onsubmit = attempt(async (e) => { await api("/api/team/start", "POST", Object.fromEntries(new FormData(e.target))); await entered(); toast("Your team is ready. Invite the others below."); });
+    return;
+  }
+  const t = await api("/api/team"), admin = t.me.role === "admin", lead = admin || t.me.role === "manager";
+  if (location.pathname !== "/team") return;
+  main.innerHTML = `<div class="head"><div><h1>${esc(t.name)}</h1><p class="quiet">You're signed in as ${esc(t.me.name)}, ${esc(t.roles[t.me.role].toLowerCase())}. ${esc(ROLE_SAYS[t.me.role])}</p></div><button class="btn" id="signout">Sign out</button></div>
+  ${lead ? `<section class="gap"><h2>Waiting for your approval</h2>${t.asked.length ? `<div class="scroll gap-s"><table class="table"><thead><tr><th>Prospect</th><th>Written by</th><th class="opt">Reason to write</th><th>Asked</th><th></th></tr></thead><tbody>${t.asked.map((r) => `<tr><td><b>${esc(r.name)}</b><br><span class="small quiet">${esc([r.role, r.company].filter(Boolean).join(", "))}</span></td><td>${esc(r.by)}</td><td class="opt">${esc(r.hook?.text || "")}</td><td>${esc(when(r.at))}</td><td><a class="btn" href="/runs/${r.id}" data-go>Review</a></td></tr>`).join("")}</tbody></table></div>` : '<p class="quiet gap-s">Nothing is waiting.</p>'}</section>` : ""}
+  <section class="gap"><h2>Members</h2><div class="scroll gap-s"><table class="table"><thead><tr><th>Name</th><th>Role</th>${lead ? '<th class="opt">Runs</th><th class="opt">Approved</th><th class="opt">Results noted</th>' : ""}${admin ? "<th></th>" : ""}</tr></thead><tbody>${t.members.map((m, i) => { const n = t.runs[i]; return `<tr><td><b>${esc(m.name)}</b><br><span class="small quiet">${esc(m.email)}</span></td><td>${admin ? `<select data-role="${m.id}" aria-label="Role of ${esc(m.name)}">${Object.entries(t.roles).map(([k, v]) => `<option value="${k}"${k === m.role ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>` : esc(t.roles[m.role])}</td>${lead ? `<td class="opt">${n?.runs ?? ""}</td><td class="opt">${n?.approved ?? ""}</td><td class="opt">${n?.answers ?? ""}</td>` : ""}${admin ? `<td>${m.id === t.me.id ? "" : `<button class="btn plain" data-reset="${m.id}" aria-label="New password link for ${esc(m.name)}">New password</button> <button class="btn plain" data-out="${m.id}" aria-label="Remove ${esc(m.name)}">Remove</button>`}</td>` : ""}</tr>`; }).join("")}</tbody></table></div></section>
+  ${admin ? `<div class="start two-up gap"><form class="sheet stack" id="invite"><h2>Invite somebody</h2><label>Role<select name="role">${Object.entries(t.roles).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label><p class="small quiet" id="rolesays">${esc(ROLE_SAYS.rep)}</p><button class="btn">Make a link</button></form>
+  <div class="sheet stack"><h2>Approvals</h2><label class="tick"><input type="checkbox" id="gate" ${t.approvals ? "checked" : ""}><span>A manager or admin approves what reps write</span></label><p class="small quiet">If this is off, reps approve their own messages.</p></div></div><div id="madelink" aria-live="polite"></div>` : ""}
+  ${lead ? `<details class="sheet gap"><summary>Who did what</summary><ul class="log">${t.events.map((e) => `<li><b>${esc(e.who)}</b> ${esc(e.what)}, ${esc(when(e.at))}</li>`).join("")}</ul></details>` : ""}
+  <div class="row gap"><button class="btn plain" id="leave">Leave the team</button>${admin ? '<button class="btn plain" id="closeteam">Delete the team</button>' : ""}</div>
+  <form id="closeform" class="sheet stack hide"><h2>Delete the team and everything in it?</h2><p>All members, runs and lists are gone for good. Type your password to go on.</p>${word(true)}<button class="btn">Delete everything</button></form>`;
+  const on = (q, f) => { const el = $(q); if (el) el.onclick = attempt(f); };
+  const made = (path, what) => { $("#madelink").innerHTML = `<div class="tip gap"><b>${esc(what)}</b> It works once, for 7 days. Send it to them yourself.<div class="row gap-s"><input readonly value="${esc(location.origin + path)}" aria-label="Link"><button type="button" class="btn" id="copylink">Copy link</button></div></div>`; on("#copylink", async () => { await toClipboard(location.origin + path); toast("Link copied."); }); $("#madelink").scrollIntoView({ block: "center" }); };
+  on("#signout", async () => { await api("/api/team/signout", "POST"); await entered(); toast("You're signed out."); });
+  on("#leave", async () => { if (confirm("Leave this team? Your runs stay with the team.")) { await api(`/api/team/member/${t.me.id}`, "DELETE"); await entered(); } });
+  on("#closeteam", () => { $("#closeform").classList.toggle("hide"); });
+  $("#closeform").onsubmit = attempt(async (e) => { await api("/api/team/close", "POST", { password: e.target.password.value }); await entered(); toast("The team is deleted."); });
+  const inv = $("#invite"); if (inv) { inv.role.onchange = () => { $("#rolesays").textContent = ROLE_SAYS[inv.role.value]; }; inv.onsubmit = attempt(async () => made((await api("/api/team/invite", "POST", { role: inv.role.value })).path, `A link for a new ${t.roles[inv.role.value].toLowerCase()}.`)); }
+  const gate = $("#gate"); if (gate) gate.onchange = attempt(async () => { await api("/api/team/settings", "PUT", { value: gate.checked ? "on" : "off" }); toast(gate.checked ? "Managers approve first." : "Reps approve their own messages."); });
+  main.querySelectorAll("[data-role]").forEach((x) => x.onchange = attempt(async () => { try { await api(`/api/team/member/${x.dataset.role}`, "PUT", { role: x.value }); toast("Role changed."); } finally { boot = await api("/api/boot"); await teamPage(); } }));
+  main.querySelectorAll("[data-reset]").forEach((x) => x.onclick = attempt(async () => made((await api(`/api/team/member/${x.dataset.reset}/reset`, "POST")).path, "A link to set a new password.")));
+  main.querySelectorAll("[data-out]").forEach((x) => x.onclick = attempt(async () => { if (confirm("Remove this person? Their runs go to you.")) { await api(`/api/team/member/${x.dataset.out}`, "DELETE"); await teamPage(); } }));
+}
+async function joinPage(code) {
+  title("Join a team");
+  const i = await api(`/api/team/invite/${encodeURIComponent(code)}`);
+  main.innerHTML = `<form class="sheet stack narrow" id="join"><h1>${i.reset ? "Set a new password" : `Join ${esc(i.team)}`}</h1><p>${i.reset ? `For your account in ${esc(i.team)}. You're signed out everywhere else.` : `${esc(i.by)} invited you as ${esc(i.role.toLowerCase())}.`}</p>${i.reset ? "" : '<label>Your name<input name="name" required maxlength="60" autocomplete="name"></label><label>Email<input name="email" type="email" required maxlength="120" autocomplete="username"></label>'}${word(false)}<button class="btn main">${i.reset ? "Save the password" : "Join"}</button></form>`;
+  $("#join").onsubmit = attempt(async (e) => { await api("/api/team/join", "POST", { code, ...Object.fromEntries(new FormData(e.target)) }); await entered(); toast("You're in."); });
+}
+
 // What you sell ----------------------------------------------------------------------------
 function sellerPage(draft) {
   title("What you sell");
+  const locked = boot.me && boot.me.role !== "admin";
   if (draft) kept.set("seller", draft);
   draft ||= kept.get("seller");
   const s = draft || boot.seller || { company: "", sender: "", one_line: "", problems: [{ id: "p1", name: "", signals: [], functions: [] }], proofs: [], never_say: [], weights: boot.weights }, w = s.weights;
@@ -635,6 +733,7 @@ function sellerPage(draft) {
   <div class="row gap"><button class="btn main">Save</button>${boot.seller ? '<button type="button" class="btn plain" id="reset">Delete mine</button>' : ""}</div></form>`;
   main.insertAdjacentHTML("beforeend", `<section class="settings gap"><form id="style"><fieldset><legend>How you write</legend><p class="lede">Paste up to five messages you've written yourself, with an empty line between them. New drafts take over your tone. They take no facts from these, and every check still counts.</p><label>Your messages<textarea name="text" rows="7">${esc(boot.style.join("\n\n"))}</textarea></label><div class="row gap"><button class="btn">Save my style</button></div></fieldset></form>
   <fieldset><legend>What it learned from drafts you turned down</legend>${boot.learned.length ? `<ul class="log">${boot.learned.map((x, i) => `<li>${esc(x.text)} <button type="button" class="btn plain" data-forget="${i}" aria-label="Forget: ${esc(x.text)}">Forget</button></li>`).join("")}</ul>` : '<p class="quiet">Nothing yet. When you turn a draft down and say why, later drafts avoid it.</p>'}</fieldset></section>`);
+  if (locked) { $("#seller").querySelectorAll("input, textarea, button").forEach((x) => { x.disabled = true; }); $("#read").classList.add("hide"); $("#seller").insertAdjacentHTML("afterbegin", '<p class="tip gap">Only an admin can change what the team sells. How you write, further down, is your own.</p>'); }
   keepForm($("#style"), "style", boot.style.join("\n\n"));
   $("#style").onsubmit = attempt(async (e) => { const all = e.target.text.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean); Object.assign(boot, await api("/api/style", "PUT", { style: all.slice(0, 8) })); kept.drop("style"); toast(boot.style.length ? `Saved ${plural(boot.style.length, "message")}.${boot.style.length < all.length ? " Messages under eight words were left out, and five is the most." : ""}` : "Your style is empty now."); sellerPage(); });
   main.querySelectorAll("[data-forget]").forEach((b) => b.onclick = attempt(async () => { Object.assign(boot, await api("/api/style", "PUT", { forget: Number(b.dataset.forget) })); sellerPage(); }));

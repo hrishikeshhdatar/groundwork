@@ -86,7 +86,17 @@ The tests use a made-up internet and a scripted AI, so they need no keys. They d
 ## Security and accounts
 Each browser gets its own private desk through a random cookie, so a reviewer needs no login. Queries use parameters, pages run only the app's own script, writes need a header that other sites can't send, and the app never connects to internal addresses. Live searches, AI answers, uploads and requests all have limits. “Delete all of it” on the dashboard removes everything a browser stored.
 
-There are no accounts, on purpose. A company would need its own sign-in and three roles: **rep** (researches and writes), **manager** (approves, sees the team) and **admin** (owns the do-not-contact list, the product and the limits), plus a log of who approved what.
+### Teams
+Nobody needs an account. Whoever wants one starts a team under "Sign in". **Reps** research and write, and ask for approval. **Managers** also read everybody's runs and approve. **Admins** also own the members, the product, the CRM and the do-not-contact list. Who did what is logged. Invitations and new passwords are links that work once. The app sends no mail, so it doesn't check email addresses, and there is no second factor or company sign-in yet.
+
+### CRM
+Add an export from any CRM (CSV or Excel), or connect HubSpot with the token of a private app. Customers, open deals and opt-outs are then stopped before any research. If HubSpot doesn't answer, the run stops, because not knowing isn't a yes. HubSpot was tested against its documentation with a stand-in, not with a real account.
+
+### Points that follow replies
+Say on an approved message what came back. From 30 results on, the dashboard suggests points that fit your replies, and nothing changes until you agree. Small groups are pulled towards the average.
+
+### 200 a day
+A list runs on the server, so the tab can be closed. The free search plan covers about 60 people a month. With a paid Tavily plan, set `SEARCH_PLAN=paid`: that allows 200 people per desk a day, six at a time. One person takes up to 18 credits, so 200 cost up to about $29 at pay-as-you-go prices ($0.008 a credit). Each limit can also be set on its own.
 
 ## What it assumes
 

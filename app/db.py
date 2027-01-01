@@ -19,6 +19,12 @@ TABLES = [
     "CREATE TABLE IF NOT EXISTS uses (key TEXT NOT NULL, at DOUBLE PRECISION NOT NULL, n INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS uses_key ON uses (key, at)",
     "CREATE TABLE IF NOT EXISTS sellers (desk TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS teams (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, team TEXT NOT NULL, email TEXT NOT NULL UNIQUE, data TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, uid TEXT NOT NULL, at DOUBLE PRECISION NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, team TEXT NOT NULL, at DOUBLE PRECISION NOT NULL, data TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS events (team TEXT NOT NULL, at DOUBLE PRECISION NOT NULL, data TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS events_team ON events (team, at)",
 ]
 
 
@@ -156,24 +162,71 @@ def _live_runs(desk: str | None = None) -> int:
     return q("SELECT COUNT(*) FROM runs WHERE live=1 AND created>?", since)[0][0]
 
 
+def shared(desk: str) -> str:
+    """Who a desk's list and product belong to. A guest has their own. Everybody in a team shares the team's.
+    A visitor can't name these desks: a cookie never holds a colon."""
+    if not desk.startswith("u:"):
+        return desk
+    r = q("SELECT team FROM users WHERE id=?", desk[2:])
+    return f"t:{r[0][0]}" if r else desk
+
+
+def waiting_behind(most: int = 30) -> list[tuple[str, str]]:
+    """Runs that the server carries on with by itself, oldest first. Ones that somebody is already on are left out."""
+    alive = time.time() - 35
+    return [(r[0], r[1]) for r in q("SELECT r.desk, r.id FROM runs r WHERE r.status IN ('queued','working') AND r.data LIKE ? AND NOT EXISTS (SELECT 1 FROM claims c WHERE c.id=r.id AND c.at>?) ORDER BY r.created LIMIT ?", '%"background": true%', alive, most)]
+
+
 def contacts(desk: str) -> list[dict]:
-    return [{"id": r[0], **json.loads(r[1])} for r in q("SELECT id, data FROM contacts WHERE desk=? ORDER BY created DESC", desk)]
+    return [{"id": r[0], **json.loads(r[1])} for r in q("SELECT id, data FROM contacts WHERE desk=? ORDER BY created DESC", shared(desk))]
 
 
 def add_contact(desk: str, c: dict) -> dict:
     i = new_id()
-    q("INSERT INTO contacts (id, desk, created, data) VALUES (?,?,?,?)", i, desk, time.time(), json.dumps(c))
+    q("INSERT INTO contacts (id, desk, created, data) VALUES (?,?,?,?)", i, shared(desk), time.time(), json.dumps(c))
     return {"id": i, **c}
 
 
+def swap_contacts(desk: str, rows: list[dict]) -> None:
+    """A new CRM file takes the place of the last one. What was added by hand stays."""
+    of, old = shared(desk), [c["id"] for c in contacts(desk) if c.get("crm")]
+    for at in range(0, len(rows), 200):  # Many at once. One by one, a big file would take minutes on a hosted database.
+        part = rows[at:at + 200]
+        q("INSERT INTO contacts (id, desk, created, data) VALUES " + ",".join(["(?,?,?,?)"] * len(part)), *[v for c in part for v in (new_id(), of, time.time(), json.dumps(c))])
+    for at in range(0, len(old), 200):
+        part = old[at:at + 200]
+        q("DELETE FROM contacts WHERE desk=? AND id IN (" + ",".join("?" * len(part)) + ")", of, *part)
+
+
 def delete_contact(desk: str, cid: str) -> None:
-    q("DELETE FROM contacts WHERE id=? AND desk=?", cid, desk)
+    q("DELETE FROM contacts WHERE id=? AND desk=?", cid, shared(desk))
+
+
+TEAMS_OWN = ("own", "tuned")  # The product and its points are the team's. Tone, lessons and the choice of seller are each rep's.
 
 
 def seller(desk: str) -> dict | None:
+    of = shared(desk)
+    if of == desk:
+        return _seller(desk)
+    mine, theirs = _seller(desk) or {}, _seller(of) or {}
+    own = theirs.get("own")
+    pick = mine.get("pick") or ("own" if own else "loopback")
+    return {**mine, "own": own, "tuned": theirs.get("tuned"), "pick": "loopback" if pick == "own" and not own else pick}
+
+
+def save_seller(desk: str, s: dict) -> None:
+    of = shared(desk)
+    if of == desk:
+        return _save_seller(desk, s)
+    _save_seller(desk, {k: v for k, v in s.items() if k not in TEAMS_OWN})
+    _save_seller(of, {**(_seller(of) or {}), **{k: s.get(k) for k in TEAMS_OWN}})
+
+
+def _seller(desk: str) -> dict | None:
     r = q("SELECT data FROM sellers WHERE desk=?", desk)
     return json.loads(r[0][0]) if r else None
 
 
-def save_seller(desk: str, s: dict) -> None:
+def _save_seller(desk: str, s: dict) -> None:
     q("INSERT INTO sellers (desk, data) VALUES (?,?) ON CONFLICT (desk) DO UPDATE SET data=excluded.data", desk, json.dumps(s))

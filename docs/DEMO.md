@@ -24,7 +24,7 @@
 
 **3:35, a live prospect.** Type one in. If it asks you or writes nothing, that's a good result. Say so.
 
-**4:10, a list and close.** On Find prospects, choose "Several people, a list or a file", then the PDF sample. "Paste text, or add a PDF, Word or Excel file. It catches the opt-out and the repeat before spending anything." Then show a finished list. "It ranks who to write to first, with the reason. Two people at one company don't get the same message." "It stops when it should, and shows why. Next I'd connect the CRM and tune the points on real replies."
+**4:10, a list and close.** On Find prospects, choose "Several people, a list or a file", then the PDF sample. "Paste text, or add a PDF, Word or Excel file. It catches the opt-out and the repeat before spending anything." Then show a finished list. "It ranks who to write to first, with the reason. Two people at one company don't get the same message." "It stops when it should, and shows why. A team can also share it, with a manager who approves. Next I'd measure it on real replies."
 
 ## In the interview, in this order
 
@@ -50,7 +50,7 @@ If the internet fails, the examples still work.
 
 **How did you test it?** With four rounds of attacks, described in `docs/STRESS_TEST.md`. Then real people, which found worse mistakes. The best story: it wrote to a bank's CEO from an article about him stepping down. Now research can overturn the identity check. Say plainly what is still unmeasured.
 
-**Is it secure? Why no login?** I attacked a copy of it: no SQL injection or stored script got through, and the holes that did (size, limits, file bombs) are closed and tested. There's no login because a reviewer should open the link and start, and every browser has its own private desk. A company needs its own sign-in with rep, manager and admin roles, and a log of approvals.
+**Is it secure? Why no login?** I attacked a copy of it: no SQL injection or stored script got through, and the holes that did (size, limits, file bombs) are closed and tested. You don't need a login, because a reviewer should open the link and start, and every browser has its own private desk. A team can sign in: reps write, managers approve, admins own the rules. What's missing for a big company is its own sign-in (SSO) and a second factor.
 
 **What was the worst mistake you found?** It said Satya Nadella had left Microsoft, because "previously, he led R&D" was read as leaving. It also called a 2023 quote 10 days old, because it believed the search engine's date. Both are now tests.
 

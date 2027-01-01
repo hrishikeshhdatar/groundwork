@@ -38,10 +38,14 @@ HELD = ON_VERCEL or env("HELD_RUNS") == "1"
 DATABASE_URL = env("DATABASE_URL") or env("POSTGRES_URL")
 SQLITE_PATH = env("SQLITE_PATH", "/tmp/groundwork.db" if ON_VERCEL else str(ROOT / "data" / "groundwork.db"))
 CONTACT = env("CONTACT_EMAIL", "")  # The SEC asks automated readers to say who they are.
-DAILY_LIVE_RUNS = int(env("DAILY_LIVE_RUNS", "30"))
-DESK_LIVE_RUNS = int(env("DESK_LIVE_RUNS", "20"))
-IP_LIVE_RUNS = int(env("IP_LIVE_RUNS", "20"))  # From one network address, whatever the number of browsers.
+PAID = env("SEARCH_PLAN").lower() == "paid"  # One setting for a paid search plan: a list of 200 then fits in a day.
+DAILY_LIVE_RUNS = int(env("DAILY_LIVE_RUNS", "400" if PAID else "30"))
+DESK_LIVE_RUNS = int(env("DESK_LIVE_RUNS", "200" if PAID else "20"))
+IP_LIVE_RUNS = int(env("IP_LIVE_RUNS", "200" if PAID else "20"))  # From one network address, whatever the number of browsers.
 AI_PER_HOUR = int(env("AI_PER_HOUR", "90"))
+BULK_AT_ONCE = int(env("BULK_AT_ONCE", "6" if PAID else "3"))  # People researched side by side when a list runs on the server.
+PUBLIC_URL = env("PUBLIC_URL") or (f"https://{env('VERCEL_PROJECT_PRODUCTION_URL')}" if env("VERCEL_ENV") == "production" and env("VERCEL_PROJECT_PRODUCTION_URL") else "")
+SECRET = env("APP_SECRET") or env("DATABASE_URL") or env("POSTGRES_URL")  # Locks stored keys and signs the app's calls to itself.
 RUNS_PER_HOUR = int(env("RUNS_PER_HOUR", "300"))
 BULK_LINES = int(env("BULK_LINES", "200"))
 SECURE_COOKIE = env("SECURE_COOKIE", "1" if ON_VERCEL else "0") == "1"
