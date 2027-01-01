@@ -285,6 +285,7 @@ function question(run) {
   return `<section class="sheet ask"><h2>${esc(q.title)}</h2><p class="lede">${esc(q.text)}</p>
     ${q.again && run.status === "held" ? `<div class="row gap">${run.watch ? `<span>On your watch list. Worth another look after ${day(run.watch.on)}.</span><button class="btn plain" data-do="unwatch">Stop watching</button>` : run.history.some((h) => h.what === "Looked again") ? "<span>You've looked again since.</span>" : '<button class="btn" data-do="watch">Put back on the watch list</button>'}<button class="btn plain" data-do="look">Look again now</button></div>` : ""}
     ${q.options.length ? `<div class="choices">${q.options.map((o) => `<button class="choice" data-answer="${esc(o.id)}"><b>${esc(o.label)}</b><span>${esc(o.detail)}</span>${o.quote ? `<span class="said">“${esc(o.quote)}”</span>` : ""}</button>${link(o.url) ? `<a class="small see" href="${link(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="See the source for ${esc(o.label)}">See the source</a>` : ""}`).join("")}</div>` : ""}
+    ${q.kind === "where" ? `${link(q.url) ? `<p class="gap-s"><a href="${link(q.url)}" target="_blank" rel="noopener noreferrer">Open the LinkedIn profile</a></p>` : ""}<form id="where" class="stack gap"><label>${q.options.length > 1 ? "Somewhere else" : "Company or college"}<input name="text" required maxlength="80" autocomplete="off"></label><button class="btn main">They work here now</button></form>` : ""}
     ${q.kind === "which" && onLinkedIn(run) ? `<p class="small quiet gap-s">Want to look yourself? ${onLinkedIn(run)}</p>` : ""}
     ${canPaste ? noteForm() : ""}</section>`;
 }
@@ -395,6 +396,7 @@ function wire(run) {
   const id = run.id, post = (a, b = {}) => api(`/api/runs/${id}/${a}`, "POST", b), on = (s, f) => { const el = $(s); if (el) el.onclick = attempt(f); };
   const again = () => { clearTimeout(timer); return refresh(); };
   main.querySelectorAll("[data-answer]").forEach((b) => b.onclick = attempt(async () => { const r = await post("answer", { option: b.dataset.answer }); if (r.prefill) { sessionStorage.setItem("prefill", JSON.stringify(r.prefill)); go("/"); toast(r.say || "Add what you know about their new job."); } else if (r.id !== id) go(`/runs/${r.id}`); else await again(); }));
+  if ($("#where")) $("#where").onsubmit = attempt(async (e) => { await post("answer", { option: "where", text: e.target.elements.text.value }); await again(); });
   main.querySelectorAll("[data-channel]").forEach((b) => b.onclick = attempt(async () => { if (b.dataset.channel !== run.channel) { await post("write", { channel: b.dataset.channel }); await again(); } }));
   main.querySelectorAll("[data-again]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await post("again", { value: b.dataset.again })).id}`)));
   main.querySelectorAll("[data-pick]").forEach((b) => b.onclick = attempt(async () => { await post("pick", { option: b.dataset.pick }); await again(); }));

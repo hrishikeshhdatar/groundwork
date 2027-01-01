@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from app.sources import apis, linkedin
-from tests.test_live import FOUND, P, TEAM, set_up, start
+from tests.test_live import FOUND, P, TEAM, set_up, settle, start
 
 
 def post_url(slug, days):
@@ -129,13 +129,18 @@ def test_a_copy_with_labels():
     assert p["headline"] == "Business Owner at Acme" and p["here"] and p["role"] == "Business Owner"
 
 
-def test_a_profile_without_an_employer_is_offered_not_lost(web, world):
-    set_up(world, PeopleFound=[{"people": []}])
-    world["found"]["LinkedIn"] = [{"url": "https://in.linkedin.com/in/jo-park-7", "title": "Jo Park | LinkedIn", "text": "Jo Park\nCurious about robots\nAbout\nHi"}]
+def test_a_profile_without_a_clear_employer_goes_on_in_the_same_run(web, world):
+    set_up(world, PeopleFound=[{"people": []}], IdentityRead=[{"claims": []}])
+    world["found"]["LinkedIn"] = [{"url": "https://in.linkedin.com/in/jo-park-7", "title": "Jo Park | LinkedIn", "text": "Jo Park\nState College | Oldco Capital | CFA L1 Cleared\nAbout\nHi"}]
     r = start(web, website="", company="", role="")
     o = r["question"]["options"][0]
-    assert r["status"] == "question" and "on LinkedIn, but not where they work" in r["headline"] and o["id"] == "li0" and "jo-park-7" in o["url"]
-    back = web.post(f"/api/runs/{r['id']}/answer", json={"option": "li0"}).json()["prefill"]
-    assert back["linkedin"].endswith("/in/jo-park-7") and back["name"] == "Jo Park"
-    again = start(web, website="", company="Acme", role="", linkedin=back["linkedin"])  # The same question isn't asked twice.
-    assert again["prospect"]["linkedin"] == "jo-park-7" and (again.get("question") or {}).get("kind") != "which"
+    assert r["status"] == "question" and o["id"] == "li0" and "jo-park-7" in o["url"]
+    out = web.post(f"/api/runs/{r['id']}/answer", json={"option": "li0"}).json()
+    assert "prefill" not in out and out["id"] == r["id"]
+    q = web.get(f"/api/runs/{r['id']}").json()["question"]
+    assert q["kind"] == "where" and [x["label"] for x in q["options"][:-1]] == ["State College", "Oldco Capital"]
+    assert web.post(f"/api/runs/{r['id']}/answer", json={"option": "where", "text": "  "}).status_code == 422
+    assert web.post(f"/api/runs/{r['id']}/answer", json={"option": "where", "text": "Acme"}).status_code == 200
+    again = settle(web, r["id"])
+    assert again["prospect"]["linkedin"] == "jo-park-7" and again["prospect"]["company"] == "Acme"
+    assert again["person"]["verdict"] in ("vouched", "confirmed"), again["headline"]

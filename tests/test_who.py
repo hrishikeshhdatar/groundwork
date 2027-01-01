@@ -60,7 +60,8 @@ def test_nobody_found_says_so_and_offers_the_form(web, world):
     ready(world, [], [])
     r = go(web)
     assert "Couldn't find" in r["headline"]
-    assert web.post(f"/api/runs/{r['id']}/answer", json={"option": "fill"}).json()["prefill"]["name"] == "Jo Park"
+    assert web.post(f"/api/runs/{r['id']}/answer", json={"option": "fill"}).json() == {"id": r["id"]}
+    assert web.get(f"/api/runs/{r['id']}").json()["question"]["kind"] == "where"
 
 
 def test_the_do_not_contact_list_still_comes_first(web, world):

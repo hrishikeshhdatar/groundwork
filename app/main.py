@@ -27,7 +27,7 @@ from .shapes import SellerRead
 from .sources import linkedin
 from .steps import closer
 from .steps import draft as drafting
-from .steps import records
+from .steps import records, who
 from .steps.records import STATUS
 
 BY_HAND_MINUTES = 20  # The brief's own figure for researching one prospect.
@@ -642,7 +642,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
     s = engine.seller_of(did, run)
     if action in ("write", "pick", "note", "retry", "recheck", "plain", "answer", "carry"):
         use_ai(request)
-    if action in ("recheck", "retry", "carry") or action == "answer" and body.option in ("vouch", "allow") or action == "answer" and (run.get("question") or {}).get("kind") == "which":
+    if action in ("recheck", "retry", "carry") or action == "answer" and body.option in ("vouch", "allow") or action == "answer" and (run.get("question") or {}).get("kind") in ("which", "where"):
         guard.spend("again", request.state.who, did, 1, 60, 86400, "That's a lot of repeated checks for one day. Try again tomorrow.")  # These search again inside a run that was already counted.
     if run["status"] == "paused" and action != "carry":
         raise HTTPException(422, "This one is paused. Carry on first.")
@@ -662,6 +662,8 @@ async def act(request: Request, rid: str, action: str, body: Act):
 
     if action == "answer":
         opt = next((o for o in (run.get("question") or {}).get("options", []) if o["id"] == body.option), None)
+        if body.option == "where" and (run.get("question") or {}).get("kind") == "where":
+            opt = {"id": "where", "company": body.text.strip()}
         if not opt:
             raise HTTPException(422, "That choice isn't open any more.")
         if opt["id"] == "drop":
@@ -690,11 +692,23 @@ async def act(request: Request, rid: str, action: str, body: Act):
             run["person"].update(verdict="vouched", title=f"{run['prospect']['name']}, confirmed by you")
             run["steps"]["person"].update(state="done", result=run["person"]["title"])
             return go("research", "Confirmed that this is the right person")
-        if opt["id"] == "fill":
+        if opt["id"] == "fill" and run["mode"] == "saved":
             p = run["prospect"]
             return {"prefill": {k: p[k] for k in ("name", "role", "company", "note")} | {"website": ""}, "say": "Add their company or its website."}
-        if opt.get("slug"):
-            return {"prefill": {"name": opt["name"], "role": run["prospect"]["role"], "company": run["prospect"]["company"], "note": run["prospect"].get("note", ""), "website": "", "linkedin": f"https://www.linkedin.com/in/{opt['slug']}"}, "say": "Add where they work or study, then start."}
+        if opt["id"] == "fill" or opt.get("slug"):  # Asked right here, so nothing is typed twice and no second live search is used.
+            q = who.where(run["prospect"], opt.get("slug", ""), opt.get("headline", ""), opt.get("url", ""))
+            run.update(question=q, headline=q["title"])
+            engine.note(run, "You", "Chose their LinkedIn profile" if opt.get("slug") else "Said it's none of these")
+            db.save_run(run)
+            return {"id": rid}
+        if run["question"]["kind"] == "where":
+            if not re.search(r"\w", opt["company"]) or len(opt["company"]) > 80:
+                raise HTTPException(422, "Type the name of the company, in 80 characters at most.")
+            slug = run["question"].get("slug", "")
+            p = run["prospect"]
+            run["prospect"].update(clean_prospect(Prospect(name=p["name"], role=p["role"], company=opt["company"], note=p.get("note", ""), linkedin=f"https://www.linkedin.com/in/{slug}" if slug else "")))
+            run.update(chosen=True, allowed=False, stated=bool(slug))
+            return go("records", f"Said {p['name']} works at {opt['company']}")
         if run["question"]["kind"] == "which":
             same = names.same_company(opt["company"], run["prospect"]["company"])
             to = {"name": opt["name"], "company": opt["company"], "website": "", "role": (run["prospect"]["role"] if same else "") or opt["role"] or run["prospect"]["role"]}

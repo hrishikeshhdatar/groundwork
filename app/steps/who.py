@@ -112,11 +112,11 @@ async def find(brain, p: dict, docs: list[dict], today: date) -> list[dict]:
 def question(p: dict, found: list[dict], unplaced: list[dict] | tuple = ()) -> dict:
     typed = any(names.same_company(o["company"], p["company"]) for o in found)
     opts = list(found)
-    opts += [{"id": f"li{i}", "label": f"{p['name']} on LinkedIn", "detail": (f"Their headline: “{x['headline'][:140]}”. " if x["headline"] else "") + "It doesn't say where they work, so you add that next.", "url": x["url"], "slug": x["slug"], "name": p["name"], "role": "", "company": ""}
+    opts += [{"id": f"li{i}", "label": f"{p['name']} on LinkedIn", "detail": (f"Their headline: “{x['headline'][:140]}”. " if x["headline"] else "") + "It doesn't clearly say where they work today, so that's asked next.", "url": x["url"], "slug": x["slug"], "headline": x["headline"], "name": p["name"], "role": "", "company": ""}
              for i, x in enumerate(unplaced[:3])]
     if p["company"] and not typed:
         opts.append({"id": "typed", "label": f"Keep what I typed: {p['company']}", "detail": "No source puts them there yet. The app will look harder.", "name": p["name"], "role": p["role"], "company": p["company"]})
-    opts.append({"id": "fill", "label": "None of these", "detail": "Go back and add their company or its website."})
+    opts.append({"id": "fill", "label": "None of these", "detail": "Say where they work, and it goes on from here."})
     if not found and unplaced:
         one = len(unplaced) == 1
         return {"kind": "which", "title": f"Found {p['name']} on LinkedIn, but not where they work", "text": ("This profile has" if one else "These profiles have") + " the right name but no employer that the search engine shows. " + ("Is this the person?" if one else "Is one of them the person?"), "options": opts + [drop()]}
@@ -125,6 +125,18 @@ def question(p: dict, found: list[dict], unplaced: list[dict] | tuple = ()) -> d
     n = len(found)
     return {"kind": "which", "title": f"Which {p['name']} do you mean?", "text": (f"This name turns up at {n} companies. That can be different people, or one person who changed jobs." if n > 1 else "This is the only one the app found.") + " Choose one, and it's checked properly next.",
             "options": opts + [drop()]}
+
+
+_NO_EMPLOYER = re.compile(r"\b(?:cleared|certified|certifi\w+|candidate|aspir\w+|enthusiast|passionate|student|intern|ex|former\w*|incoming|seeking|open to|lover|speaker|winner|cfa|cpa|frm|mba|b\.?tech|class of|batch|(?:19|20)\d\d)\b|['’]\d\d\b|@|#", re.I)
+
+
+def where(p: dict, slug: str = "", headline: str = "", url: str = "") -> dict:
+    """The right person, but no employer. Asked on the same page, so the run goes on. Names in the headline are only suggestions."""
+    parts = [x.strip(" .,-–") for x in re.split(r"\s*[|•·]\s*", headline)] if re.search(r"[|•·]", headline) else []
+    parts = [x for x in dict.fromkeys(parts) if 1 < len(x) <= 60 and len(x.split()) <= 5 and x[:1].isupper() and not _NO_EMPLOYER.search(x)][:4]
+    opts = [{"id": f"at{i}", "label": x, "detail": "Named in their headline.", "company": x} for i, x in enumerate(parts)]
+    text = ("The search engine's copy of their LinkedIn profile can be months old. Open the profile, and go by what it says today." if slug else "Type the company, or the college if they're a student.")
+    return {"kind": "where", "title": f"Where does {p['name']} work now?", "text": text, "slug": slug, "url": url, "options": opts + [drop()]}
 
 
 async def website(company: str, say) -> str:

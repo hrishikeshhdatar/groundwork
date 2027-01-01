@@ -306,6 +306,9 @@ async def _person(desk, run, say, brain):
         d.update(verdict="confirmed", title=f"{p['name']} is {identity.a_an(own['role'])} at {p['company']}", text="Their own LinkedIn profile says so. You saved it and added it here.", role=d["role"] or own["role"])
         d["functions"] = names.functions_of(d["role"])
         say("The LinkedIn profile you added settles it")
+    if run.get("stated") and d["verdict"] == "unclear" and not any(c["status"] in ("left", "leaving", "died") for c in d["claims"]):
+        run["vouched"] = True  # The rep picked the profile and said where they work. Asking once more adds nothing, unless a source disagrees.
+        say("No source contradicts what you said, so your word counts here", "good")
     if d["verdict"] == "confirmed" or run["vouched"]:
         if d["verdict"] != "confirmed":
             d.update(verdict="vouched", title=f"{p['name']}, confirmed by you")
