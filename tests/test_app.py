@@ -83,4 +83,4 @@ def test_every_version_of_a_file_has_its_own_address(web):
     import re
     page = web.get("/")
     files = re.findall(r'"(/static/[^"]+)"', page.text)
-    assert len(files) == 3 and all("?v=" in f and web.get(f).status_code == 200 for f in files) and page.headers["cache-control"] == "no-cache"
+    assert len(files) == 4 and all("?v=" in f and web.get(f).status_code == 200 for f in files) and page.headers["cache-control"] == "no-cache"
