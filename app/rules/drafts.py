@@ -33,7 +33,7 @@ def _figures(text: str) -> set[str]:
 
 _QUANTITY = re.compile(r"\b(?:hundreds?|thousands?|millions?|billions?|lakhs?|crores?|dozens?|doubled|tripled|quadrupled|majority)\b", re.I)
 _PERCENT = re.compile(r"(\d[\d,.]*)\s?(?:%|per ?cent\b)", re.I)
-_HEDGE = re.compile(r"\b(?:guess|might|may|probably|likely|often|usually|if|could|imagine|wonder|suspect|sounds?|perhaps|tends?|i'd|curious|seems?|assum\w+|would)\b", re.I)
+_HEDGE = re.compile(r"\b(?:guess|might|may|probably|likely|often|usually|if|could|imagine|wonder|suspect|sounds?|perhaps|tends?|i'd|curious|seems?|assum\w+|would|hunch|bet|chances)\b", re.I)
 _ABOUT_YOU = re.compile(r"(?:^|[,;:] |\b(?:that|and|but|so|because|when|since|while|as) )you(?:r|rs|'re|'ve|'ll)?\b", re.I)
 _BLANK = re.compile(r"[\[{<][^\]}>]{1,40}[\]}>]|\bx{3,}\b|\blorem ipsum\b|\b(?:first ?name|company ?name)\b", re.I)
 _LINK = re.compile(r"https?://|\bwww\.|\b[a-z0-9-]+\.(?:com|io|ai|co|in|org|net|ly)\b(?:/|$|[\s.,;!?])", re.I)
@@ -64,6 +64,80 @@ def _run(a: str, b: str) -> int:
         while i + n <= len(x) and f" {' '.join(x[i:i + n])} " in f" {' '.join(y)} ":
             best, n = n, n + 1
     return best
+
+
+_SHORT = [("cannot", "can't"), ("do not", "don't"), ("does not", "doesn't"), ("did not", "didn't"), ("is not", "isn't"), ("are not", "aren't"), ("was not", "wasn't"), ("were not", "weren't"), ("would not", "wouldn't"),
+          ("could not", "couldn't"), ("will not", "won't"), ("has not", "hasn't"), ("have not", "haven't"), ("I would", "I'd"), ("you are", "you're"), ("we are", "we're"), ("I am", "I'm"), ("that is", "that's")]
+_FULL = re.compile(r"\b(?:how|what|where|who|as|than|like|whatever)(?:\s+\w+)?\s*$", re.I)  # “How good you are at it” can't be shortened.
+
+
+def spoken(text: str) -> str:
+    """“You are running” becomes “You're running”. Words inside quotation marks belong to somebody else and stay."""
+    def fix(part, long, short):
+        def one(m):
+            if not long.endswith("not") and _FULL.search(part[:m.start()]):
+                return m.group(0)
+            return short[0].upper() + short[1:] if m.group(0)[0].isupper() else short
+        return re.sub(rf"\b{long}\b" + ("" if long.endswith("not") else r"(?= [a-z])"), one, part, flags=0 if long[0] == "I" else re.I)
+    parts = re.split(r"([“\"][^”\"]*[”\"])", text)
+    for i in range(0, len(parts), 2):
+        for long, short in _SHORT:
+            parts[i] = fix(parts[i], long, short)
+    return "".join(parts)
+
+
+_STIFF = re.compile(r"\b(?:stat(?:es|ed|ing) that|indicat(?:es|ed) that|in order to|regarding|utili[sz]\w*|facilitat\w*|furthermore|moreover|additionally|therefore|thus|currently|ensur(?:e|es|ing)|enabl(?:e|es|ing)|empower\w*|optimi[sz]\w*"
+                    r"|robust|comprehensive|holistic|actionable|insights into|challenges?|landscape|navigat(?:e|ing)|delv\w*|a testament to|aligns? with|your organi[sz]ation|as well as|such as the|this creates|this leaves|daily work)\b", re.I)
+LONGEST = 26
+
+
+def stiff(sentences: list[dict], ctx: dict) -> str | None:
+    """Correct, but nobody would say it. The first thing that gives a machine away."""
+    for s in sentences:
+        t, src = re.sub(r"[“\"][^”\"]*[”\"]", " ", s["text"]), s.get("source")
+        words_of_theirs = ctx["evidence"].get(ctx["hook"], "")
+        m = next((m for m in _STIFF.finditer(t) if m.group(0).lower() not in words_of_theirs.lower()), None)
+        if m:
+            return f"Nobody says “{m.group(0)}” in a message. Say it simpler."
+        if src and re.match(r"S\d", src) and _run(s["text"], ctx["evidence"].get(src, "")) >= 9:
+            return "The line about the product is pasted from its description. Say it the way you'd tell a friend."
+        if src == ctx["hook"] and _run(s["text"], words_of_theirs) >= 11:
+            return "It repeats their sentence almost word for word. Say it shorter, in your own words."
+        n = max((len(x.split()) for x in re.split(r"(?<=[.?!:])\s+", s["text"])), default=0)
+        if n > LONGEST:
+            return f"One sentence has {n} words. Split it, or cut it."
+    return None
+
+
+_PRAISE = re.compile(r"\b(?:impress\w+|admir\w+|inspir\w+|congrat\w+|love (?:what|how)|loved? your|great work|amazing|incredible|outstanding|remarkable|exciting|keep up|kudos|leader in|thought leader)\b", re.I)
+
+
+def faults(body: str, ctx: dict) -> list[dict]:
+    """A message cut into sentences, each with what's wrong with it. For comparing, so it uses the same rules our own drafts have to pass."""
+    evidence = " ".join(list(ctx["evidence"].values()) + ctx["known"])
+    flat, figures, amounts = squash(evidence), _figures(evidence), _amounts(evidence)
+    out = []
+    for para in [p for p in body.split("\n") if p.strip()]:
+        for t in re.split(r"(?<=[.!?])\s+", para.strip()):
+            n, why = norm(t), None
+            claim = re.sub(r"\b\d+[\s-]*(?:min|minutes?)\b", "", t)  # “15 minutes” is an ask, not a claim.
+            missing = sorted(_figures(claim) - figures) + sorted(_amounts(claim) - amounts) + [x for x in _names(t) if squash(x) not in flat]
+            worn = next((p for p in WORN_OUT if p in n), None)
+            if re.match(r"(?:hi|hello|hey|dear|best|thanks|thank you|regards|kind regards|cheers|sincerely|warm)\b.{0,40}$", n) or len(t.split()) < 3:
+                pass
+            elif _BLANK.search(t):
+                why = "A blank somebody has to fill in"
+            elif missing:
+                why = f"“{missing[0]}” has no source"
+            elif _PRAISE.search(n):
+                why = "Praise, with nothing behind it"
+            elif worn:
+                why = f"Worn out: “{worn}”"
+            elif "?" not in t and _ABOUT_YOU.search(n) and not _HEDGE.search(n):
+                why = "States something about them without a source"
+            out.append({"text": t, "why": why})
+        out[-1]["end"] = True
+    return out
 
 
 def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[dict]:
@@ -151,6 +225,9 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
         add("phrases", "No worn-out phrases", f"“{worn}” is on the never-say list.")
     else:
         add("phrases", "No worn-out phrases", "Take out the exclamation mark." if "!" in body + subject else ("Take out the long dash." if "—" in body + subject else None))
+
+    odd = stiff(sentences, ctx)
+    add("natural", "Sounds like someone talking", odd, hard=False)
 
     loose = _BLANK.search(subject + " " + body) or _LINK.search(subject + " " + body)
     add("clean", "No links or unfilled blanks", f"Take out “{loose.group(0).strip()}”." if loose else None)

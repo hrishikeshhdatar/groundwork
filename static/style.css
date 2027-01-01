@@ -130,3 +130,11 @@ textarea.tall { min-height: 13.5rem; } form.over { outline: 3px dashed var(--ink
 .reading::before { content: ""; display: inline-block; width: .8rem; height: .8rem; margin-right: .6rem; border-radius: 50%; background: var(--marker); border: 2px solid var(--ink); animation: beat 1.1s infinite; }
 @media (max-width: 46rem) { .switch { display: grid; } }
 .rows .say .small { font-weight: 400; color: var(--quiet); } .samples button { border: 0; background: none; padding: .3rem 0; text-decoration: underline; font-weight: 600; cursor: pointer; }
+
+/* Lists in order, and the plain version beside ours */
+.place { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; width: 4.5rem; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; align-items: start; }
+#beside { margin-top: 1.5rem; }
+.fault { text-decoration: underline wavy var(--fail); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.fault-why { font-size: .8125rem; color: var(--fail); white-space: normal; }
+.pre { white-space: pre-line; }

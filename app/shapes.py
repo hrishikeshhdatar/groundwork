@@ -94,3 +94,8 @@ class Entry(BaseModel):
 
 class ListRead(BaseModel):
     entries: list[Entry]
+
+
+class PlainEmail(BaseModel):
+    subject: str
+    body: str

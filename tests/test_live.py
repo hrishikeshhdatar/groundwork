@@ -8,7 +8,7 @@ HERE = {"claims": [{"doc": "P1", "status": "works_there", "role": "Chief Marketi
 FOUND = {"doc": "D1", "quote": "We kept selling to the wrong audience for a year", "kind": "own_words", "headline": "Sold to the wrong audience", "functions": ["marketing"], "problem_id": "market_fit", "problem_words": "wrong audience", "why": "x"}
 DRAFT = {"subject": "the wrong audience", "sentences": [
     {"text": "You said you kept selling to the wrong audience for a year.", "source": "H1"}, {"text": "My guess is that customers were telling you so all along, in places nobody had time to read.", "source": None},
-    {"text": "Loopback reads open-ended feedback from customers and turns it into a ranked list of what to fix first.", "source": "S1"}, {"text": "What finally made it clear?", "source": None}]}
+    {"text": "Loopback reads what customers write and shows you what to fix first.", "source": "S1"}, {"text": "What finally made it clear?", "source": None}]}
 COLD = {"could_go_to_anyone": False, "reads_as": "homework", "goes_too_far": None, "fix": None}
 
 

@@ -338,6 +338,26 @@ async def _proof(desk, run, say, brain):
     run["next"] = "hook"
 
 
+def colleagues(desk: str, run: dict, days: int = 30) -> list[dict]:
+    """Other people at the same company this desk is writing to. They sit near each other and compare notes."""
+    p, out = run["prospect"], []
+    if not p["company"]:
+        return out
+    for r in db.runs(desk, 400):
+        q = r["prospect"]
+        if r["id"] == run["id"] or r["mode"] != run["mode"] or r["status"] in ("rejected", "stopped", "failed") or not r.get("pick") or not q["name"] or names.same_name(q["name"], p["name"]) or time.time() - r["created"] > days * 86400:
+            continue
+        if names.same_company(q["company"], p["company"]):
+            h = next((h for h in r["hooks"] if h["id"] == r["pick"]), None)
+            if h and not any(names.same_name(o["name"], q["name"]) for o in out):
+                out.append({"id": r["id"], "name": q["name"], "role": (r.get("person") or {}).get("role") or q["role"], "headline": h["headline"], "quote": h["quote"], "url": h["url"], "points": h["points"]["total"], "approved": bool(approved(r)), "created": r["created"]})
+    return out
+
+
+def same_reason(a: dict, b: dict) -> bool:
+    return drafts._run(a["quote"], b["quote"]) >= 5 or bool(a["url"]) and a["url"] == b["url"] and drafts._run(a["headline"], b["headline"]) >= 2
+
+
 # 5 -----------------------------------------------------------------------------------------
 async def _hook(desk, run, say, brain):
     best = [h for h in run["hooks"] if not h["failed"]]
@@ -358,7 +378,18 @@ async def _hook(desk, run, say, brain):
         finish(run, "hook", "Nothing gets written", "stopped")
         note(run, "Code", title)
         return
-    top = best[0]
+    others = colleagues(desk, run)
+    used = lambda h: next((c for c in others if same_reason(h, c)), None)
+    top = next((h for h in best if not used(h)), best[0])
+    run["shared"] = None
+    if top is not best[0]:
+        who = used(best[0])["name"]
+        say(f"{who} at the same company already gets “{best[0]['headline']}”, so the next best reason is used here", "warn")
+        run["shared"] = {"name": who, "avoided": True, "headline": best[0]["headline"]}
+    elif used(top):
+        who = used(top)["name"]
+        say(f"{who} at the same company gets the same reason, and no other reason passed", "warn")
+        run["shared"] = {"name": who, "avoided": False, "headline": top["headline"]}
     ch, why = channel_for(top["points"]["total"], top["kind"])
     run["advice"] = {"channel": ch, "why": why}
     run["pick"] = top["id"]
@@ -380,6 +411,15 @@ async def _draft(desk, run, say, brain):
         run["notice"] = "A follow-up has to bring something new. This prospect has only one hook that passed, so none was written."
         return
     run["notice"] = None
+    if ch != "followup" and not run["drafts"] and not run.get("picked"):  # Two colleagues on one list can choose at the same moment. The one who came later gives way.
+        clash = next((c for c in colleagues(desk, run) if (c["created"], c["id"]) < (run["created"], run["id"]) and same_reason(hook, c)), None)
+        other = clash and next((h for h in run["hooks"] if not h["failed"] and h["id"] != hook["id"] and not any(same_reason(h, c) for c in colleagues(desk, run))), None)
+        if other:
+            say(f"{clash['name']} at the same company gets the same reason, so the next best one is used here", "warn")
+            run.update(pick=other["id"], shared={"name": clash["name"], "avoided": True, "headline": hook["headline"]})
+            hook = other
+        elif clash:
+            run["shared"] = {"name": clash["name"], "avoided": False, "headline": hook["headline"]}
     say(f"Writing a {drafts.CHANNELS[ch]['label'].lower() if ch != 'li_note' and ch != 'li_message' else drafts.CHANNELS[ch]['label']} on one hook")
     change = run.pop("change", "")
     d = await draft.write(brain, ch, run["person"], hook, s, run["care"], change=change, before=run["drafts"].get(ch), say=say)

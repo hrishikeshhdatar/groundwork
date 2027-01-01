@@ -132,19 +132,19 @@
     "subject": "after the HR model change",
     "sentences": [
      {
-      "text": "You said the existing HR model had reached a point where it was no longer sustainable.",
+      "text": "You said your existing HR model wasn't sustainable any longer.",
       "source": "HOOK"
      },
      {
-      "text": "My guess is that the harder part comes after the switch: hearing whether employees feel the difference, when most of what they tell you is loose comments.",
+      "text": "I'd guess the hard part came after: finding out if people feel any difference, when most of what comes back is loose comments.",
       "source": null
      },
      {
-      "text": "Loopback reads open-ended feedback from employees and turns it into a ranked list of what to fix first.",
+      "text": "Loopback reads comments like that and shows you which problem to fix first.",
       "source": "S1"
      },
      {
-      "text": "Since the change, do you mostly learn how it's going from service numbers, or from what people say?",
+      "text": "Do you mostly hear how it's going from the numbers, or from people?",
       "source": null
      }
     ]
@@ -152,7 +152,7 @@
    "draft:li_note": {
     "sentences": [
      {
-      "text": "You said your existing HR model was no longer sustainable. I work on employee feedback and would like to follow how the new one goes.",
+      "text": "You said your existing HR model was no longer sustainable. I work on employee feedback and I'd like to follow how the new one goes.",
       "source": "HOOK"
      }
     ]
@@ -160,15 +160,15 @@
    "draft:li_message": {
     "sentences": [
      {
-      "text": "You said the existing HR model had reached a point where it was no longer sustainable.",
+      "text": "You said your existing HR model wasn't sustainable any longer.",
       "source": "HOOK"
      },
      {
-      "text": "We turn open-ended employee feedback into a ranked list of what to fix first.",
+      "text": "We read what employees write in their own words and show which problem to fix first.",
       "source": "S1"
      },
      {
-      "text": "Since you changed it, how do you find out what employees make of the new way?",
+      "text": "How do you find out what people make of the new way?",
       "source": null
      }
     ]
@@ -180,11 +180,11 @@
       "source": "S1"
      },
      {
-      "text": "You said your existing HR model had reached a point where it was no longer sustainable, and that's why I'm calling.",
+      "text": "You said your existing HR model was no longer sustainable, and that's why I'm calling.",
       "source": "HOOK"
      },
      {
-      "text": "Now that you've moved on from it, how do you hear what employees really think of the new way?",
+      "text": "Now that you've moved on from it, how do you hear what people really think?",
       "source": null
      }
     ]
@@ -418,19 +418,19 @@
     "subject": "the wrong audience problem",
     "sentences": [
      {
-      "text": "In June you spoke about how great products still fail when they're sold to the wrong audience.",
+      "text": "In June you spoke about great products that still fail because they're sold to the wrong audience.",
       "source": "HOOK"
      },
      {
-      "text": "My guess is that the early signs show up in what customers write, in reviews, tickets and lost deals, long before they show in the numbers.",
+      "text": "My hunch is that the first signs turn up in what customers write, in reviews and tickets, long before the numbers move.",
       "source": null
      },
      {
-      "text": "Loopback reads open-ended feedback from customers and turns it into a ranked list of what to fix first.",
+      "text": "Loopback reads all of that and shows you which problem to fix first.",
       "source": "S1"
      },
      {
-      "text": "When a message reaches the wrong people, do you hear it from customers first, or from the pipeline?",
+      "text": "Who tells you first, customers or the pipeline?",
       "source": null
      }
     ]
@@ -438,7 +438,7 @@
    "draft:li_note": {
     "sentences": [
      {
-      "text": "In June you spoke about great products that fail when they're sold to the wrong audience. I work on customer feedback and would like to connect.",
+      "text": "In June you spoke about great products that fail when they're sold to the wrong audience. I work on customer feedback and I'd like to connect.",
       "source": "HOOK"
      }
     ]
@@ -446,15 +446,15 @@
    "draft:li_message": {
     "sentences": [
      {
-      "text": "In June you spoke about how great products still fail when they're sold to the wrong audience.",
+      "text": "In June you spoke about great products that still fail because they're sold to the wrong audience.",
       "source": "HOOK"
      },
      {
-      "text": "We turn open-ended customer feedback into a ranked list of what to fix first.",
+      "text": "We read what customers write and show which problem to fix first.",
       "source": "S1"
      },
      {
-      "text": "Where do you usually notice first that a message is reaching the wrong people?",
+      "text": "Where do you usually notice it first?",
       "source": null
      }
     ]
@@ -617,19 +617,19 @@
     "subject": "the same requests every week",
     "sentences": [
      {
-      "text": "You said depot staff were sending the same requests every week, and there was no way to see the pattern.",
+      "text": "You said depot staff kept sending the same requests every week, and nobody could see the pattern.",
       "source": "HOOK"
      },
      {
-      "text": "My guess is that reading it all by hand works for a while, until one busy week pushes it aside.",
+      "text": "I imagine reading them by hand works fine until one busy week pushes it aside.",
       "source": null
      },
      {
-      "text": "Loopback reads open-ended feedback from employees and turns it into a ranked list of what to fix first.",
+      "text": "Loopback reads messages like those and shows you what to fix first.",
       "source": "S1"
      },
      {
-      "text": "Do the requests still come in as free text, or do depots pick from a list now?",
+      "text": "Do the requests still come in as free text?",
       "source": null
      }
     ]
@@ -637,7 +637,7 @@
    "draft:li_note": {
     "sentences": [
      {
-      "text": "You said depot staff sent the same requests every week with no way to see the pattern. I work on exactly that and would like to connect.",
+      "text": "You said depot staff sent the same requests every week with no way to see the pattern. I work on exactly that and I'd like to connect.",
       "source": "HOOK"
      }
     ]
@@ -645,15 +645,15 @@
    "draft:li_message": {
     "sentences": [
      {
-      "text": "You said depot staff were sending the same requests every week, with no way to see the pattern.",
+      "text": "You said depot staff kept sending the same requests every week, and nobody could see the pattern.",
       "source": "HOOK"
      },
      {
-      "text": "We turn that kind of open-ended feedback into a ranked list of what to fix first.",
+      "text": "We read messages like those and show what to fix first.",
       "source": "S1"
      },
      {
-      "text": "Do the requests still arrive as free text, or have you moved them into a form?",
+      "text": "Do they still come in as free text?",
       "source": null
      }
     ]
@@ -662,7 +662,7 @@
     "subject": "when drivers skip the survey",
     "sentences": [
      {
-      "text": "You also spoke about why drivers stopped filling in the monthly survey, and what employee feedback you trust instead.",
+      "text": "You also talked about drivers who stopped filling in the monthly survey, and what employee feedback you trust instead.",
       "source": "HOOK"
      },
      {
@@ -682,11 +682,11 @@
       "source": "S1"
      },
      {
-      "text": "You said depot staff were sending the same requests every week, and there was no way to see the pattern.",
+      "text": "You said depot staff kept sending the same requests every week, and nobody could see the pattern.",
       "source": "HOOK"
      },
      {
-      "text": "I'd like to ask one thing about that: how do you spot the pattern today?",
+      "text": "I'd like to ask one thing about that: how do you spot it today?",
       "source": null
      }
     ]
@@ -838,19 +838,19 @@
     "subject": "which issues cause the tickets",
     "sentences": [
      {
-      "text": "Your ad for a Support Insights Lead says the team answers thousands of support tickets a month and can't say which recurring issues cause them.",
+      "text": "Your ad for a Support Insights Lead says the team answers thousands of tickets a month and can't say which recurring issues cause them.",
       "source": "HOOK"
      },
      {
-      "text": "My guess is that the answer sits in the tickets already, but nobody has the hours to read them all.",
+      "text": "Chances are the answer is already in the tickets, and nobody has the hours to read them.",
       "source": null
      },
      {
-      "text": "Loopback reads open-ended feedback from customers and turns it into a ranked list of what to fix first.",
+      "text": "Loopback reads them all and shows you what to fix first.",
       "source": "S1"
      },
      {
-      "text": "Will the new lead start from tagged tickets, or from the raw text?",
+      "text": "Will the new lead start from tagged tickets, or the raw text?",
       "source": null
      }
     ]
@@ -858,7 +858,7 @@
    "draft:li_note": {
     "sentences": [
      {
-      "text": "Your ad for a Support Insights Lead asks which recurring issues cause your tickets. I work on that question and would like to connect.",
+      "text": "Your ad for a Support Insights Lead asks which recurring issues cause your tickets. I work on that question and I'd like to connect.",
       "source": "HOOK"
      }
     ]
@@ -866,15 +866,15 @@
    "draft:li_message": {
     "sentences": [
      {
-      "text": "Your ad for a Support Insights Lead says the team can't yet tell which recurring issues cause your support tickets.",
+      "text": "Your ad for a Support Insights Lead says nobody can tell yet which recurring issues cause the tickets.",
       "source": "HOOK"
      },
      {
-      "text": "We turn open-ended customer feedback into a ranked list of what to fix first.",
+      "text": "We read what customers write and show what to fix first.",
       "source": "S1"
      },
      {
-      "text": "Will the new lead start from tagged tickets, or from the raw text?",
+      "text": "Will the new lead start from tagged tickets, or the raw text?",
       "source": null
      }
     ]
@@ -1227,19 +1227,19 @@
     "subject": "the first months in the new office",
     "sentences": [
      {
-      "text": "You are running the new Larkfield Pay office during its first months, on top of leading customer support.",
+      "text": "You're running the new Larkfield Pay office for its first months, on top of leading customer support.",
       "source": "HOOK"
      },
      {
-      "text": "My guess is that reading applications ends up squeezed between tickets, usually late in the day.",
+      "text": "I suspect reading applications ends up squeezed in between tickets, usually late in the day.",
       "source": null
      },
      {
-      "text": "Shortlane reads every application and gives you a ranked shortlist, with the reason for each place on it.",
+      "text": "Shortlane reads them for you and puts the best ones on top, with the reason for each.",
       "source": "S1"
      },
      {
-      "text": "Are you filling the new office with new people, or moving some of the current team there?",
+      "text": "Are you hiring new people there, or moving some of the current team?",
       "source": null
      }
     ]
@@ -1247,7 +1247,7 @@
    "draft:li_note": {
     "sentences": [
      {
-      "text": "You are running the new Larkfield Pay office during its first months. I work on hiring for new teams and would like to follow how it goes.",
+      "text": "You're running the new Larkfield Pay office for its first months. I work on hiring for new teams and I'd like to follow how it goes.",
       "source": "HOOK"
      }
     ]
@@ -1255,15 +1255,15 @@
    "draft:li_message": {
     "sentences": [
      {
-      "text": "You are running the new Larkfield Pay office during its first months, on top of leading customer support.",
+      "text": "You're running the new Larkfield Pay office for its first months, on top of leading customer support.",
       "source": "HOOK"
      },
      {
-      "text": "Shortlane reads every application and gives you a ranked shortlist.",
+      "text": "Shortlane reads every application and tells you who to talk to first.",
       "source": "S1"
      },
      {
-      "text": "Are you filling the office with new people, or moving some of the current team there?",
+      "text": "Are you hiring new people there, or moving some of the current team?",
       "source": null
      }
     ]
@@ -1275,7 +1275,7 @@
       "source": "S1"
      },
      {
-      "text": "You are running the new Larkfield Pay office during its first months, on top of leading customer support.",
+      "text": "You're running the new Larkfield Pay office for its first months, on top of leading customer support.",
       "source": "HOOK"
      },
      {

@@ -200,13 +200,16 @@ def sheet(name: str, head: list[str], rows: list[list]) -> Response:
     return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
-def view(run: dict) -> dict:
+def view(run: dict, did: str = "") -> dict:
     out = {k: v for k, v in run.items() if k not in ("found", "home_code", "docs")}
     out["docs"] = {k: {x: d.get(x) for x in ("kind", "publisher", "date")} for k, d in run["docs"].items()}
     out["busy"] = run["status"] in ("queued", "working")
     out["stale"] = engine.stale(run)
     s = run.get("seller") or {}
     out["seller"] = {"id": s.get("id", ""), "company": s.get("company", ""), "enough": (s.get("weights") or DEFAULT_WEIGHTS)["enough"]}
+    if did and not out["busy"] and run.get("pick"):
+        mine = next(h for h in run["hooks"] if h["id"] == run["pick"])
+        out["colleagues"] = [{**{k: c[k] for k in ("id", "name", "role", "points", "approved")}, "same": engine.same_reason(mine, c)} for c in engine.colleagues(did, run)]
     out["followup"] = bool(run.get("pick") and engine.hook_for(run, "followup"))
     return out
 
@@ -405,10 +408,38 @@ def all_bulk(request: Request):
     return {"lists": sorted(out.values(), key=lambda x: -x["at"]), "left": left(request.state.desk), "sample": bulk.SAMPLE}
 
 
+CLOSE = {"own_words": "their own words", "they_discussed": "they spoke about it", "their_action": "something they did", "their_team": "something their team is doing", "their_company": "news about the company"}
+
+
+def ranked(runs: list[dict]) -> list[dict]:
+    """Who to write to first. The points decide, then how fresh it is. Somebody whose colleague stands higher waits, whatever their points."""
+    hook = lambda r: next((h for h in r["hooks"] if h["id"] == r.get("pick")), None)
+    able = sorted([r for r in runs if r["status"] in ("ready", "approved") and hook(r)], key=lambda r: (-hook(r)["points"]["total"], -hook(r)["points"]["freshness"], hook(r)["level"], r["created"]))
+    first, later = [], []
+    for r in able:
+        ahead = next((o for o in first if names.same_company(o["prospect"]["company"], r["prospect"]["company"])), None)
+        (later if ahead else first).append((r, ahead) if ahead else r)
+    why = {}
+    for n, r in enumerate(first, 1):
+        h = hook(r)
+        parts = [CLOSE[h["kind"]], h["when"], "about their own job" if h["relevance"] == "direct" else "close to their job"]
+        if h["fit"] == "names_it":
+            parts.append("names a problem you solve")
+        elif h["fit"] == "makes_it_likely":
+            parts.append("points to a problem you solve")
+        line = ", ".join(parts)
+        why[r["id"]] = (n, line[:1].upper() + line[1:])
+    for n, (r, ahead) in enumerate(later, len(first) + 1):
+        why[r["id"]] = (n, f"Wait for an answer from {ahead['prospect']['name']} first. They work at the same company")
+    no = {"held": "No reason yet", "question": "Needs your answer first", "stopped": "Don't write", "rejected": "Turned down", "found": "Not researched yet"}
+    out = [{**brief(r), "rank": why.get(r["id"], (None,))[0], "rank_why": why[r["id"]][1] if r["id"] in why else no.get(r["status"], "")} for r in runs]
+    return sorted(out, key=lambda x: (x["rank"] is None, x["rank"] or 0))
+
+
 @app.get("/api/bulk/{bid}")
 def one_bulk(request: Request, bid: str):
     runs = batch_of(request, bid)
-    return {**runs[0]["batch"], "runs": [brief(r) for r in runs]}
+    return {**runs[0]["batch"], "runs": ranked(runs)}
 
 
 @app.post("/api/bulk/{bid}/{action}")
@@ -434,16 +465,16 @@ async def act_bulk(request: Request, bid: str, action: str):
 @app.get("/api/bulk/{bid}/results.csv")
 def bulk_results(request: Request, bid: str):
     runs, known = batch_of(request, bid), db.contacts(request.state.desk)
-    rows = []
-    for r in runs:
+    rows, place = [], {x["id"]: x for x in ranked(runs)}
+    for r in sorted(runs, key=lambda r: list(place).index(r["id"])):
         p, h = r["prospect"], next((h for h in r["hooks"] if h["id"] == r.get("pick")), None)
         stop = records.check(p, known, engine.seller_of(request.state.desk, r))
         ready = [] if stop and stop["kind"] == "do_not_contact" else engine.approved(r)
         for ch in ready or [None]:  # Only an approved message leaves the app.
             d = r["drafts"][ch] if ch else None
-            rows.append([p["name"], (r.get("person") or {}).get("role") or p["role"], p["company"], p["website"], RESULT[r["status"]], r["headline"], h["headline"] if h else "", h["points"]["total"] if h else "", h["url"] if h else "",
+            rows.append([place[r["id"]]["rank"] or "", place[r["id"]]["rank_why"], p["name"], (r.get("person") or {}).get("role") or p["role"], p["company"], p["website"], RESULT[r["status"]], r["headline"], h["headline"] if h else "", h["points"]["total"] if h else "", h["url"] if h else "",
                          drafts.CHANNELS[ch]["label"] if ch else "", d["subject"] if d else "", " ".join(s["text"] for s in d["sentences"]) if d else ""])
-    return sheet("bulk-results.csv", ["name", "role", "company", "website", "status", "what happened", "reason to write", "points", "source", "channel", "subject", "approved message"], rows)
+    return sheet("bulk-results.csv", ["write first", "why this place", "name", "role", "company", "website", "status", "what happened", "reason to write", "points", "source", "channel", "subject", "approved message"], rows)
 
 
 @app.get("/api/open")
@@ -453,7 +484,7 @@ def open_runs(request: Request):
 
 @app.get("/api/runs/{rid}")
 def one(request: Request, rid: str):
-    return view(find(request, rid))
+    return view(find(request, rid), request.state.desk)
 
 
 @app.delete("/api/runs/{rid}")
@@ -551,7 +582,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
         return go(next((k for k, _ in engine.STEPS if run["steps"][k]["state"] in ("failed", "waiting")), "records"), "Tried again")
 
     if action == "recheck":
-        run.update(drafts={}, vouched=False, hooks=[], pick=None, care=None, checked_at=time.time())
+        run.update(drafts={}, vouched=False, hooks=[], pick=None, care=None, picked=False, shared=None, plain=None, checked_at=time.time())
         return go("person", "Asked for a fresh check")
 
     if action == "write":
@@ -570,13 +601,25 @@ async def act(request: Request, rid: str, action: str, body: Act):
         if body.text:
             run["change"] = body.text.strip()[:400]
         return go("draft", f"Asked for: {body.text.strip()[:120]}" if body.text else f"Asked for the {drafts.CHANNELS[body.channel]['label']}")
+    if action == "plain":  # For comparing. It never becomes a draft.
+        if not run.get("pick") or not s["one_line"]:
+            raise HTTPException(422, "There is nothing to compare yet.")
+        if not config.HAS_AI:
+            raise HTTPException(422, "Writing the plain version needs an AI key on this server.")
+        if not run.get("plain"):
+            try:
+                run["plain"] = await drafting.plain(run["person"], next(h for h in run["hooks"] if h["id"] == run["pick"]), s)
+            except AIProblem as e:
+                raise HTTPException(503, str(e))
+            db.save_run(run)
+        return {"id": rid}
     if action == "pick":
         h = next((h for h in run["hooks"] if h["id"] == body.option and not h["failed"]), None)
         if not h:
             raise HTTPException(422, "Only a hook that passed every check can be used.")
         if engine.approved(run):
             raise HTTPException(422, "A message in this run is approved. Choose “Change it” first.")
-        run.update(pick=h["id"], drafts={})
+        run.update(pick=h["id"], drafts={}, picked=True, plain=None)
         return go("draft", f"Chose another hook: {h['headline']}")
 
     d = run["drafts"].get(run["channel"])
