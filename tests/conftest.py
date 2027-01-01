@@ -39,6 +39,9 @@ def world(monkeypatch):
         for k, v in w["pages"].items():
             if url.rstrip("/").split("//")[-1].removeprefix("www.") == k:
                 return v, url
+        for r in [r for rs in w["found"].values() for r in rs]:
+            if r["url"] == url and not w.get("blocked"):  # A result of the search can be opened, and says its own date.
+                return f"<html><head><meta property='article:published_time' content='{r.get('day') or ''}'><title>{r['title']}</title></head><body><p>{r['text']}</p></body></html>", url
         raise net.Refused("The page isn't there (error 404)")
 
     async def data(url, headers=None):

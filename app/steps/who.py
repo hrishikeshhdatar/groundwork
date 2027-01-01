@@ -113,7 +113,7 @@ def question(p: dict, found: list[dict]) -> dict:
     if not found:
         return {"kind": "which", "title": f"Couldn't find where {p['name']} works", "text": "No page the app can read puts this name at a company. Many people have no public profile, so this isn't unusual.", "options": opts + [drop()]}
     n = len(found)
-    return {"kind": "which", "title": f"Which {p['name']} do you mean?", "text": (f"There seem to be {n} people with this name." if n > 1 else "This is the only one the app found.") + " Choose one, and it's checked properly next.",
+    return {"kind": "which", "title": f"Which {p['name']} do you mean?", "text": (f"This name turns up at {n} companies. That can be different people, or one person who changed jobs." if n > 1 else "This is the only one the app found.") + " Choose one, and it's checked properly next.",
             "options": opts + [drop()]}
 
 

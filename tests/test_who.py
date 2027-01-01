@@ -31,7 +31,7 @@ def test_it_lists_everyone_and_the_rep_chooses(web, world):
     ready(world, [B, G, A, FAKE])
     r = go(web)
     o = r["question"]["options"]
-    assert r["status"] == "question" and "3 people" in r["question"]["text"]
+    assert r["status"] == "question" and "3 companies" in r["question"]["text"]
     assert [x.get("company") for x in o] == ["Beta Stores", "Acme", "Gamma Foods", None, None]  # Today's jobs first, newest first. The invented one is out.
     assert "earlier job" in o[2]["detail"] and o[0]["url"] == "https://fair.com/x"
     web.post(f"/api/runs/{r['id']}/answer", json={"option": o[1]["id"]})

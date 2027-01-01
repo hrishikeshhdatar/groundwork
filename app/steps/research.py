@@ -37,6 +37,7 @@ Rules
 - Choose a problem only if the quote itself shows it, and copy those words. Otherwise say none.
 - One clear sentence per quote, at most 30 words. Never join two quotes or include “says …”.
 - A document can be in any language. Copy the quote in that language, and say in english what it means.
+- Leave out advertising: what their own product does, a slogan, a campaign, praise from a partner. It shows nothing they need.
 - List in tools only a product that does the same job as ours. A help desk, an HR system or a CRM isn't one, unless we sell that.
 - In why, write “they”, never “he” or “she”.
 - Never report family, health, religion, politics or private accounts as a reason to write.
@@ -147,26 +148,43 @@ def team_signal(jobs: list[dict], person: dict, seller: dict, board: str, today:
 
 # Dates ---------------------------------------------------------------------------------------
 
-async def confirm_dates(docs: list[dict], about: list[str], most: int = 8) -> None:
+async def confirm_dates(docs: list[dict], about: list[str], most: int = 20) -> None:
     """A search engine's date can be the day a page was last touched, which makes old news look fresh.
-    So the page itself is asked, and the older date wins."""
+    So the page itself is asked, and the older date wins. If nothing but the search engine gives a date,
+    the document is marked, and nothing in it can be called current."""
     pick = [d for d in docs if d.get("via_search") and any(a and text.norm(a) in text.norm(d["text"]) for a in about)][:most]
 
     async def one(d):
-        written = dates.find(d["text"][:700])
+        written, sure = near_title(d), False
         found = [x for x in (dates.parse(d["date"]), written) if x]
         try:
             html, _ = await net.page(d["url"])
             p = pages.read(html, d["url"])
             if p["date"]:
+                sure = True
                 found.append(dates.parse(p["date"]))
                 d["date_from"] = "the page"
         except net.Refused:
             pass
         if found:
             d["date"] = min(found).isoformat()
+        d["unsure"] = not (sure or written or in_address(d["url"]))
 
+    for d in docs:
+        d.setdefault("unsure", bool(d.get("via_search")))
     await asyncio.gather(*(one(d) for d in pick), return_exceptions=True)
+
+
+def near_title(d: dict) -> date | None:
+    """The date printed at the top, or right around the headline when a menu stands above it."""
+    written = dates.find(d["text"][:700])
+    head = " ".join((d["title"] or "").split()[:6])
+    at = d["text"].lower().find(head.lower()) if len(head) > 20 else -1
+    return written or (dates.find(d["text"][max(0, at - 200):at + 600]) if at >= 0 else None)
+
+
+def in_address(url: str) -> bool:
+    return bool(re.search(r"/20\d\d[/-](?:0?[1-9]|1[0-2])(?:[/-]|$)", url or ""))
 
 
 # Proof --------------------------------------------------------------------------------------
@@ -277,7 +295,7 @@ def judge(findings: list[dict], docs: dict[str, dict], person: dict, seller: dic
              f"The page gives these words to {other}" if other else f"This could be another company called {person['company']}" if mixed else f"The page doesn't say that these words are about {person['name']}" if loose and seen["person"] and seen["company"] else f"The page doesn't put {person['name']} at {person['company']}" if personal else f"The page doesn't name {person['company']}"),
             ("era", "From their current job", not f["earlier_job"] and not (start and days is not None and personal and dates.parse(d["date"]) and dates.parse(d["date"]) < start.replace(day=1)),
              "From an earlier job. Quoting it as today's view would be wrong"),
-            ("date", "The date is known", days is not None and days >= -1, "No date, so nobody can say it's current"),
+            ("date", "The date is known", days is not None and days >= -1 and not (d.get("unsure") and personal), "Only the search engine gives a date, and the page couldn't be opened to check it" if d.get("unsure") and days is not None else "No date, so nobody can say it's current"),
             ("age", "Recent enough", days is not None and days <= MAX_AGE[kind] and not f["years_ago"],
              "A story from years ago" if f["years_ago"] else f"Too old: the limit for this kind is {MAX_AGE[kind] // 30} months"),
             *([("language", "Translated, and shown next to the original", bool(en), "It isn't in English, and there's no translation to judge it by")] if other_language else []),

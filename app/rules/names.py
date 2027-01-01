@@ -76,6 +76,8 @@ def surname_in(text: str, name: str) -> bool:
 def company_key(name: str) -> str:
     w = words(name)
     short = [x for x in w if x not in _LEGAL]
+    if len(short) == 1 and w[-1] == "company" and w[-2:-1] == short:
+        return f"{short[0]} company"  # “The Sleep Company” isn't “sleep”. Every page about sleep would be about them.
     return " ".join(short or w)
 
 
@@ -89,12 +91,18 @@ def own_address(site: str, company: str) -> bool:
         return False
     initials = "".join(w[0] for w in words(fold(company)))
     extra = stem.replace(key, "", 1) if key in stem else None  # acmehq is Acme's. acmefans isn't.
+    if key.endswith("company") and stem == key[:-7]:  # boeing.com for The Boeing Company.
+        return True
     return stem == key or (len(initials) > 2 and stem == initials) or (len(stem) >= 4 and key.startswith(stem)) or extra in _ADDED
 
 
 def same_company(a: str, b: str) -> bool:
-    x, y = company_key(fold(a)).replace(" ", ""), company_key(fold(b)).replace(" ", "")
-    return bool(x) and x == y
+    def key(s):
+        s = s.strip()
+        if re.fullmatch(r"(?:www\.)?[\w-]+(?:\.[a-z]{2,4}){1,2}", s, re.I):  # “Partnerhero.com” is PartnerHero.
+            s = re.sub(r"^www\.", "", s, flags=re.I).split(".")[0].replace("-", " ")
+        return re.sub(r"(?<=.)company$", "", company_key(fold(s)).replace(" ", ""))
+    return bool(key(a)) and key(a) == key(b)
 
 
 # Pages about a company, not the company's own site.

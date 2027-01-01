@@ -25,6 +25,19 @@ _REPOST = re.compile(r"\breposted this\b", re.I)
 _PLACE = re.compile(r"\s(?:(?:San|New|Los|Las|Santa|St\.?|Greater|Navi|Cape|Hong|Tel|Kuala|Abu|Buenos|Mexico|Salt Lake) )?[A-Z][\w.'-]+(?:, [A-Z][\w.' -]+)+, [A-Z]{2}$")
 
 
+_WALL = re.compile(r"^(?:[^\n]{0,60}\n)?\W*(?:Agree & Join LinkedIn|LinkedIn respects your privacy|Sign in to view more content|Join now to view|Sign in\b|New to LinkedIn)", re.I)
+_WALL_LINE = re.compile(r"Agree & Join LinkedIn|By clicking Continue|User Agreement|Cookie Policy|Privacy Policy|respects your privacy|essential and non-essential cookies|Sign in\b|Create your free account|Join now|New to LinkedIn|Email or phone|Forgot password|Skip to main content|^\W*(?:or|Password|Show|Accept|Reject|Continue)\W*$", re.I)
+
+
+def past_the_wall(body: str) -> str:
+    """Some copies begin with LinkedIn's own sign-in box. Nobody wrote that."""
+    if not _WALL.search(body[:400]):
+        return body
+    lines = body.splitlines()
+    last = max((i for i, x in enumerate(lines[:25]) if _WALL_LINE.search(x) and len(x) < 400), default=-1)
+    return "\n".join(lines[last + 1:])
+
+
 def tidy_post(body: str) -> str:
     """Only what the author wrote: no page header, no other people's posts below it, no formatting marks."""
     at = re.search(r"\bReport this post\b", body[:900])
@@ -119,9 +132,9 @@ def read_post(d: dict, person: str, company: str, site: str, profile: dict | Non
         return None
     d = {**d, "text": "\n".join(x.strip() for x in d["text"][:20000].splitlines() if x.strip())}  # Thousands of empty lines would keep the patterns below busy for seconds.
     shared = _REPOST.search(d["text"][:300])
-    body = tidy_post(_COMMENTS.split(d["text"], maxsplit=1)[0].strip())[:3000]
+    body = tidy_post(_COMMENTS.split(past_the_wall(d["text"]), maxsplit=1)[0].strip())[:3000]
     company_post = bool(by) and not mine and _letters(by).startswith(_letters(names.company_key(company))) and len(_letters(names.company_key(company))) > 3
-    if not (mine or company_post) or len(body) < 40 or shared:
+    if not (mine or company_post) or len(body) < 40 or shared or _WALL.search(body[:400]):
         return None
     if mine and not (profile and profile["knows_company"] or names.names_company(f"{d['title']} {body}", company, site)):
         return None  # Right name, but nothing ties it to this company. It could be a namesake.

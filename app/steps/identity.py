@@ -135,6 +135,14 @@ def moved_up(c: Claim, person: str, company: str, also: str) -> bool:
     return bool(c.new_company) or names.names_company(c.new_role, company, also) or bool(re.search(r"\b(?:promot|elevat|appoint|named)", c.quote, re.I)) and names.names_company(c.quote, company, also)
 
 
+_EARLIER = re.compile(r"\b(?:previously|formerly|earlier|before (?:that|this|becoming|taking|being)|prior to|began|started|past (?:roles?|positions?|experience))\b", re.I)
+
+
+def career_history(c: Claim, person: str, company: str, also: str) -> bool:
+    """“Previously, she led R&D for the Online Division” is how a biography goes on. It doesn't say she left the company."""
+    return c.status == "left" and bool(_EARLIER.search(c.quote)) and not c.new_company and not says_left(c.quote, person, company, also)
+
+
 def says_left(sentence: str, person: str, company: str, also: str = "") -> bool:
     """True only if this sentence says this person left this company. "Former Google executive Jane Smith joins Acme" doesn't."""
     if incoming(sentence, person):
@@ -143,7 +151,7 @@ def says_left(sentence: str, person: str, company: str, also: str = "") -> bool:
     last = re.escape(names.name_parts(person)[-1])
     first = re.escape(names.name_parts(person)[0])
     hired = re.search(rf"\b{_IN}\b|\bnow\b", s, re.I) and names.names_company(s, company, also)
-    m = re.search(rf"\b(?:former|ex-|previous|outgoing)\s?([^.]{{0,70}}?)\b(?:{first}\b[^.,]{{0,30}}?)?{last}\b", s, re.I)
+    m = re.search(rf"\b(?:former\b|ex-|previous\b|outgoing\b)\s?([^.]{{0,70}}?)\b(?:{first}\b[^.,]{{0,30}}?)?{last}\b", s, re.I)
     if m and not _other_place(m[1], company, also) and not (hired and not names.names_company(m[1], company, also)):
         return True
     m = re.search(rf"\b{last},? (?:the |a |who was |was |is )?(?:former|formerly|previously|ex-)\b([^.,]{{0,70}})", s, re.I)
@@ -243,9 +251,12 @@ def clip(s: str, most: int = 30) -> str:
 
 def proven(claims: list[Claim], docs: dict[str, dict], person: str, company: str, also: str = "") -> list[dict]:
     """Keeps a claim only if its words are really in that document and the document is about this person and company."""
-    out = []
+    out, current = [], {c.doc for c in claims if c.status == "works_there"}
+    bios = {text.norm(c.quote) for c in claims if career_history(c, person, company, also) and (c.doc in current or not names.names_company(c.quote, company, also))}
     for c in claims:
         d = docs.get(c.doc)
+        if c.status == "left" and text.norm(c.quote) in bios:  # The same sentence, copied on other pages, means the same there.
+            continue
         if not d or c.status in ("unclear",) or not c.quote or not (text.on_page(c.quote, d["text"]) or text.on_page(c.quote, d["title"] or "")):
             continue
         if c.status != "other_person" and not (names.names_person(full(d), person) and names.names_company(d["text"] + " " + d["title"], company, also)):
@@ -332,6 +343,12 @@ def decide(prospect: dict, team: dict | None, people: list[dict], claims: list[d
 
     left_later = gone and (not newest(stays) or not newest(gone) or newest(gone) >= newest(stays))  # Against every source, however old. An old goodbye doesn't beat a newer hello.
     after = lambda c: bool(listed) or any(s["date"] and s["date"] > c["date"] for s in stays)  # Months later with no sign of them, they're gone.
+    fresh_here = [c for c in solid if dates.age(c["date"], today) <= 120]
+    if gone and not newest(gone) and (len(fresh_here) >= 3 or listed and fresh_here):
+        c = gone[0]  # Nobody knows when it was written, and several recent sources say the opposite.
+        return {**base, "verdict": "unclear", "title": f"Does {base['name']} still work at {company}?",
+                "text": f"{len(fresh_here)} recent {'source says' if len(fresh_here) == 1 else 'sources say'} yes. {c['publisher']} reports a departure, but that page has no date, so it can be old or about an earlier job.", "private": any(g["private_reason"] for g in gone),
+                "options": [{"id": "vouch", "label": "Yes, they still work there", "detail": "You take responsibility. The run is marked “confirmed by you”."}, drop()]}
     leaving = [c for c in gone if c["status"] == "leaving" and dates.age(c["date"], today) is not None and dates.age(c["date"], today) <= 365 and (dates.age(c["date"], today) <= 60 or after(c))]
     if leaving:  # They can be in the job until the last day, so newer pages that still use the title don't undo an announcement.
         left_later = True
