@@ -16,6 +16,8 @@ TABLES = [
     "CREATE INDEX IF NOT EXISTS runs_desk ON runs (desk, created)",
     "CREATE TABLE IF NOT EXISTS contacts (id TEXT PRIMARY KEY, desk TEXT NOT NULL, created DOUBLE PRECISION NOT NULL, data TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS claims (id TEXT PRIMARY KEY, at DOUBLE PRECISION NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS uses (key TEXT NOT NULL, at DOUBLE PRECISION NOT NULL, n INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS uses_key ON uses (key, at)",
     "CREATE TABLE IF NOT EXISTS sellers (desk TEXT PRIMARY KEY, data TEXT NOT NULL)",
 ]
 
@@ -124,7 +126,30 @@ def delete_run(desk: str, rid: str) -> None:
     q("DELETE FROM runs WHERE id=? AND desk=?", rid, desk)
 
 
+def use(key: str, n: int = 1) -> None:
+    now = time.time()
+    if n:
+        q("INSERT INTO uses (key, at, n) VALUES (?,?,?)", key, now, n)
+    if int(now * 1000) % 20 == 0:
+        q("DELETE FROM uses WHERE at<?", now - 2 * 86400)
+
+
+def used(key: str, window: float) -> int:
+    return q("SELECT COALESCE(SUM(n),0) FROM uses WHERE key=? AND at>?", key, time.time() - window)[0][0]
+
+
+def forget(desk: str) -> None:
+    """Everything this desk has stored."""
+    for t in ("runs", "contacts", "sellers"):
+        q(f"DELETE FROM {t} WHERE desk=?", desk)
+
+
 def live_today(desk: str | None = None) -> int:
+    """From the runs and from the ledger, whichever is higher. Deleting a run doesn't give its search back."""
+    return max(_live_runs(desk), used(f"live:desk:{desk}" if desk else "live:all", 86400))
+
+
+def _live_runs(desk: str | None = None) -> int:
     since = time.time() - 86400
     if desk:
         return q("SELECT COUNT(*) FROM runs WHERE live=1 AND created>? AND desk=?", since, desk)[0][0]

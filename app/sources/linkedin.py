@@ -78,7 +78,7 @@ def read_profile(d: dict, person: str, company: str, site: str = "") -> dict | N
     how = _named(shown, person)
     if not slug or not how:
         return None
-    body = d["text"][:9000]
+    body = "\n".join(x.strip() for x in d["text"][:9000].splitlines() if x.strip())
     jobs = [(a.strip(" #*"), b.strip()) for a, b in _NOW_JOB.findall(body)][:2]
     head = re.split(r"(?:^|\n|\s)#*\s*(?:Profile Location|Location:|About\b|Experience\b|Activity\b|\d[\d,+]* (?:connections|followers))", body, maxsplit=1)[0]
     head = re.sub(r"^[#*\s]*" + re.escape(shown) + r"[\s#*|:,-]*", "", head.strip(), flags=re.I)
@@ -117,6 +117,7 @@ def read_post(d: dict, person: str, company: str, site: str, profile: dict | Non
         mine = fits(_PULSE.search(url)[1]) or bool(re.search(rf"\b(?:by|author)\b[:\s]+{re.escape(person)}\b", d["text"][:600], re.I))
     else:
         return None
+    d = {**d, "text": "\n".join(x.strip() for x in d["text"][:20000].splitlines() if x.strip())}  # Thousands of empty lines would keep the patterns below busy for seconds.
     shared = _REPOST.search(d["text"][:300])
     body = tidy_post(_COMMENTS.split(d["text"], maxsplit=1)[0].strip())[:3000]
     company_post = bool(by) and not mine and _letters(by).startswith(_letters(names.company_key(company))) and len(_letters(names.company_key(company))) > 3

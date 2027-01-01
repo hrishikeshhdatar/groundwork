@@ -453,6 +453,12 @@ async function dashboard() {
   main.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { filter = b.dataset.filter; kept.set("filter", filter); dashboard(); });
   const open = runs.filter((r) => ["queued", "working"].includes(r.status));
   if (open.length) timer = setTimeout(() => current === "dashboard" && dashboard(), 1500);
+  main.insertAdjacentHTML("beforeend", '<p class="small quiet gap">Everything here belongs to this browser. Nobody else can open it. <button type="button" class="btn plain inline" id="forget">Delete all of it</button></p>');
+  $("#forget").onclick = attempt(async () => {
+    if (!confirm("Delete all runs, lists, your product, your style and the do-not-contact list from this browser's desk? It can't be undone.")) return;
+    await api("/api/desk", "DELETE"); try { Object.keys(localStorage).filter((k) => k.startsWith("gw:")).forEach((k) => localStorage.removeItem(k)); } catch { /* Blocked. */ }
+    boot = null; toast("Everything is deleted."); go("/");
+  });
   main.querySelectorAll("[data-look]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await api(`/api/runs/${b.dataset.look}/look`, "POST", {})).id}`)));
 }
 

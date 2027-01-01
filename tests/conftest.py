@@ -4,7 +4,7 @@ import os
 import tempfile
 from datetime import date, timedelta
 
-os.environ.update(EXAMPLE_PACE="0", DAILY_LIVE_RUNS="900", DESK_LIVE_RUNS="50")
+os.environ.update(EXAMPLE_PACE="0", DAILY_LIVE_RUNS="900", DESK_LIVE_RUNS="50", IP_LIVE_RUNS="99999", AI_PER_HOUR="99999", RUNS_PER_HOUR="99999")
 os.environ["SQLITE_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
 for k in ("GEMINI_API_KEY", "TAVILY_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "DATABASE_URL", "POSTGRES_URL"):
     os.environ[k] = ""

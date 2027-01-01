@@ -7,6 +7,7 @@ import socket
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
+import httpcore
 import httpx
 
 AGENT = "GroundworkBot/1.0 (outreach research; reads public pages only)"
@@ -20,10 +21,53 @@ class Refused(Exception):
     """The page can't be opened. The message is written for the rep."""
 
 
+def _open(ip: str) -> bool:
+    """Is this an address on the public internet? An old-style address hidden inside a new-style one is unpacked first."""
+    a = ipaddress.ip_address(ip.split("%")[0])
+    if a.version == 6:
+        inner = a.ipv4_mapped or a.sixtofour or (ipaddress.ip_address(int(a) & 0xFFFFFFFF) if a in ipaddress.ip_network("64:ff9b::/96") else None)
+        if inner:
+            return inner.is_global
+        if a.teredo:
+            return False
+    return a.is_global and not a.is_multicast
+
+
+class _Checked(httpcore.AsyncNetworkBackend):
+    """Looks the name up once, checks the answer, and connects to exactly that address. So a name can't point somewhere else between the check and the call."""
+
+    def __init__(self):
+        self.real = httpcore.AnyIOBackend()
+
+    async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        try:
+            infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except (socket.gaierror, UnicodeError) as e:
+            raise httpcore.ConnectError(str(e))
+        ips = list(dict.fromkeys(i[4][0] for i in infos))
+        if not ips or not all(_open(ip) for ip in ips):
+            raise Refused("That address isn't on the public web")
+        last = None
+        for ip in sorted(ips, key=lambda x: ":" in x)[:3]:
+            try:
+                return await self.real.connect_tcp(ip, port, timeout=timeout, local_address=local_address, socket_options=socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as e:
+                last = e
+        raise last
+
+    async def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise Refused("That address isn't on the public web")
+
+    async def sleep(self, seconds):
+        await asyncio.sleep(seconds)
+
+
 def client() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
         _client = httpx.AsyncClient(timeout=httpx.Timeout(14, connect=7), headers={"User-Agent": AGENT, "Accept-Language": "en"})
+        if not PROXIED:
+            _client._transport._pool._network_backend = _Checked()
     return _client
 
 
@@ -40,7 +84,7 @@ async def public(url: str) -> None:
     except (socket.gaierror, UnicodeError):
         raise Refused(f"No website answers at {u.hostname}")
     for info in infos:
-        if not ipaddress.ip_address(info[4][0].split("%")[0]).is_global:
+        if not _open(info[4][0]):
             raise Refused("That address isn't on the public web")
 
 
@@ -72,7 +116,7 @@ async def _fetch(url: str, headers: dict | None = None) -> tuple[int, str, str, 
                 continue
             stream = r.extensions.get("network_stream")
             peer = stream.get_extra_info("server_addr") if stream and not PROXIED else None
-            if peer and not ipaddress.ip_address(str(peer[0]).split("%")[0]).is_global:
+            if peer and not _open(str(peer[0])):
                 raise Refused("That address isn't on the public web")  # The name was pointed elsewhere after the first look.
             body = b""
             async for chunk in r.aiter_bytes():

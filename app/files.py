@@ -9,6 +9,8 @@ from datetime import date, datetime
 from bs4 import BeautifulSoup
 
 MOST_BYTES = 4_000_000  # Vercel refuses requests over 4.5 MB.
+MOST_COLS = 80  # One letter in the last cell of a sheet makes it 16,384 columns wide.
+MOST_XML = 14_000_000  # Unpacked. A list of 200 people takes far less than one.
 MOST_PAGES = 40
 MOST_ROWS = 5000
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -76,13 +78,12 @@ def _zipped(data: bytes):
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
         inside = {i.filename: i for i in z.infolist()}
-        if sum(i.file_size for i in inside.values()) > 120_000_000:
+        words = [n for n in inside if n.lower().endswith((".xml", ".rels", ".vml"))]
+        if len(inside) > 3000 or sum(inside[n].file_size for n in words) > MOST_XML:
             raise CantRead("This file unpacks to something far too big. Copy the names and paste them.")
-        for n in inside:
-            if n.endswith((".xml", ".rels")):
-                with z.open(n) as f:
-                    if b"<!DOCTYPE" in f.read(2048):
-                        raise CantRead("This file is damaged or unsafe, so it wasn't opened.")
+        for n in words:  # The whole of each, because a comment in front can push the dangerous part back. Without its zero bytes, a second way of writing letters is covered too.
+            if b"<!DOCTYPE" in z.read(n).replace(b"\0", b"").upper():
+                raise CantRead("This file is damaged or unsafe, so it wasn't opened.")
         if "word/document.xml" in inside:
             return "Word", *_docx(z)
         if "xl/workbook.xml" in inside:
@@ -123,7 +124,7 @@ def _xlsx(data: bytes):
     out, notes, hidden, blank = [], [], 0, 0
     for ws in book.worksheets:
         if ws.sheet_state != "visible":
-            if any(any(c is not None for c in r) for r in ws.iter_rows(values_only=True, max_row=5)):
+            if any(any(c is not None for c in r) for r in ws.iter_rows(values_only=True, max_row=5, max_col=MOST_COLS)):
                 notes.append(f"The hidden sheet “{ws.title}” was left out.")
             continue
         fill = {}
@@ -132,7 +133,7 @@ def _xlsx(data: bytes):
                 top = ws.cell(m.min_row, m.min_col).value
                 fill.update({(r, m.min_col): top for r in range(m.min_row + 1, m.max_row + 1)})
         rows = []
-        for r in ws.iter_rows(max_row=min(ws.max_row or 1, MOST_ROWS)):
+        for r in ws.iter_rows(max_row=min(ws.max_row or 1, MOST_ROWS), max_col=min(ws.max_column or 1, MOST_COLS)):
             if not any(c.value is not None for c in r):
                 continue
             n = r[0].row
@@ -155,7 +156,7 @@ def _xlsx(data: bytes):
     for ws in formulas.worksheets:
         if ws.sheet_state == "visible" and ws.title in book.sheetnames:
             seen = book[ws.title]
-            for r in ws.iter_rows(max_row=300):
+            for r in ws.iter_rows(max_row=300, max_col=MOST_COLS):
                 blank += sum(isinstance(c.value, str) and c.value.startswith("=") and seen.cell(c.row, c.column).value is None for c in r if getattr(c, "row", None))
     if blank:
         notes.append(f"{blank} {'cell holds a formula' if blank == 1 else 'cells hold formulas'} with no saved result. Open the file in Excel, save it, and add it again.")
@@ -255,11 +256,40 @@ def _docx(z: zipfile.ZipFile):
 
 
 # PDF -----------------------------------------------------------------------------------------
+def small_enough(data: bytes) -> None:
+    """A tiny PDF can unpack to gigabytes. Each packed part is opened piece by piece, and counting stops at the limit."""
+    import zlib
+    words = rest = 0
+    for m in re.finditer(rb"stream\r?\n", data):
+        if data[m.start() - 3:m.start()] == b"end":
+            continue
+        part, n, text = zlib.decompressobj(), 0, False
+        try:
+            left = data[m.end():]
+            while left and n < 90_000_000:
+                out = part.decompress(left, 1_000_000)
+                if not out:
+                    break
+                if n == 0 and out[:2] in (b"x\x9c", b"x\xda", b"x\x01", b"x^"):
+                    raise CantRead("This PDF is packed in an unusual way, so it wasn't opened. Copy the names and paste them.")
+                text = text or b" Tj" in out or b"TJ" in out or b"/Type" in out
+                n += len(out)
+                left = part.unconsumed_tail
+                if text and words + n > 6_000_000:
+                    break
+        except zlib.error:
+            pass
+        words, rest = words + (n if text else 0), rest + (0 if text else n)
+        if words > 6_000_000 or rest > 90_000_000:
+            raise CantRead("This PDF unpacks to something far too big. Copy the names and paste them.")
+
+
 def _pdf(data: bytes):
     import logging
 
     import pdfplumber
     logging.getLogger("pdfminer").setLevel(logging.ERROR)
+    small_enough(data)
     out, notes, bare, garbled, letters = [], [], [], 0, 0
     try:
         pdf = pdfplumber.open(io.BytesIO(data))
@@ -344,6 +374,7 @@ def plain_pdf(data: bytes) -> str:
     import pdfplumber
     if b"%PDF-" not in data[:1024]:
         raise CantRead("This isn't a PDF. On the LinkedIn profile, choose More, then Save to PDF.")
+    small_enough(data)
     try:
         pdf = pdfplumber.open(io.BytesIO(data))
         side, rest = [], []
