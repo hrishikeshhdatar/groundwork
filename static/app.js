@@ -145,7 +145,7 @@ function onePerson() {
       <label>Job title <span class="quiet">as on your list</span><input name="role" autocomplete="off" value="${esc(pre.role)}"></label></div>
       <div class="pair"><label>Company <span class="quiet">if you know it</span><input name="company" autocomplete="off" value="${esc(pre.company)}"></label>
       <label>Company website <span class="quiet">optional</span><input name="website" autocomplete="off" value="${esc(pre.website)}" placeholder="company.com" inputmode="url"></label></div>
-      <details><summary>Add something only you can see</summary><label><span class="quiet">A LinkedIn post, a line from a call or an event. It goes through the same checks as everything else.</span><textarea name="note">${esc(pre.note)}</textarea></label></details>
+      <details><summary>Add something only you can see</summary><label><span class="quiet">A line from a call, an email or an event. Public LinkedIn posts are looked up for you. What you add goes through the same checks as everything else.</span><textarea name="note">${esc(pre.note)}</textarea></label></details>
       <div class="row"><label class="btn file">Add their LinkedIn profile as a PDF<input type="file" id="profile" accept="application/pdf,.pdf"></label><span class="small quiet">On the profile, choose More, then Save to PDF. It helps most with people who aren't in the news.</span></div>
       <p class="small quiet">Without a website, the app lists everyone it finds with that name, and you choose.</p>
       ${channelPicker()}
@@ -194,7 +194,17 @@ async function pump() {
   if (open.length) pumping = setTimeout(pump, 3000);
 }
 
-// Opens LinkedIn's own search in a new tab. The app never reads LinkedIn: the rep looks, and can paste what they find.
+// Every live run searches LinkedIn through the search engine. The app itself never opens LinkedIn.
+function linkedInCard(run) {
+  const l = run.linkedin; if (!l || run.busy) return "";
+  const p = l.profile, mine = (l.posts || []).filter((x) => x.kind === "post"), theirs = (l.posts || []).filter((x) => x.kind !== "post"), list = (xs) => `<ul class="log">${xs.slice(0, 5).map((x) => `<li><a href="${link(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title.replace(/^.*? on LinkedIn: /, ""))}</a><br><span class="small quiet">${x.date ? esc(new Date(x.date).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })) : "No date"}</span></li>`).join("")}</ul>`;
+  return `<section class="sheet" id="linkedin"><h2>On LinkedIn</h2>${l.down ? '<p class="gap-s">LinkedIn couldn\'t be searched this time. Everything else was.</p>' : `
+  ${p ? `<p class="gap-s"><a href="${link(p.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(p.name)}</b></a>${p.headline ? `<br>${esc(p.headline)}` : ""}</p>${p.here ? `<p class="small quiet">Says they work at ${esc(run.prospect.company)}.</p>` : p.company ? `<p class="why-not small">Their headline says ${esc(p.company)}, not ${esc(run.prospect.company)}. Check it before you write. It may also be a new name for the same company.</p>` : ""}` : `<p class="gap-s">No profile that fits ${esc(run.prospect.name)} at ${esc(run.prospect.company)} is public in the search engine.${l.others ? ` ${plural(l.others, "other person has", "other people have")} this name.` : ""}</p>`}
+  <h3 class="gap-s">What they posted</h3>${mine.length ? list(mine) : '<p class="quiet">No public post of theirs was found. Many people post only to their own network, and that can\'t be seen from outside.</p>'}
+  ${theirs.length ? `<h3 class="gap-s">What the company posted</h3>${list(theirs)}` : ""}`}
+  <p class="small quiet gap-s">This is what the search engine publicly shows, and it can be weeks old. ${onLinkedIn(run)}</p></section>`;
+}
+
 function onLinkedIn(run) {
   const p = run.prospect;
   if (!p.name || boot.cases.find((c) => c.id === run.case)?.made_up) return "";
@@ -225,7 +235,7 @@ function drawRun(run) {
   const done = ["ready", "approved"].includes(run.status) && run.drafts[run.channel];
   const how = run.mode === "saved" ? `Saved example${run.ai === "saved" ? ", with written answers standing in for the AI" : run.ai === "live" ? ", read by the live AI" : ""}` : "Live";
   main.innerHTML = `<div class="run${run.busy ? "" : " over"}"><aside class="steps" aria-label="Steps"><ol>${steps}</ol></aside><div class="stack">
-    <div class="head"><div><h1>${esc(p.name || p.company)}</h1><p class="quiet">${[esc([(per && per.role) || p.role, p.company].filter(Boolean).join(", ")), run.seller.company ? `<span class="nowrap">Selling ${esc(run.seller.company)}</span>` : run.seller.id === "none" ? "No product chosen" : ""].filter(Boolean).join(". ")}${run.site_found ? `. <span class="small">Website found by the app: ${esc(p.website)}</span>` : ""}</p>${onLinkedIn(run)}</div><span class="badge">${esc(how)}</span></div>
+    <div class="head"><div><h1>${esc(p.name || p.company)}</h1><p class="quiet">${[esc([(per && per.role) || p.role, p.company].filter(Boolean).join(", ")), run.seller.company ? `<span class="nowrap">Selling ${esc(run.seller.company)}</span>` : run.seller.id === "none" ? "No product chosen" : ""].filter(Boolean).join(". ")}${run.site_found ? `. <span class="small">Website found by the app: ${esc(p.website)}</span>` : ""}</p>${run.linkedin?.profile ? `<a class="small" href="${link(run.linkedin.profile.url)}" target="_blank" rel="noopener noreferrer">LinkedIn profile</a>` : onLinkedIn(run)}</div><span class="badge">${esc(how)}</span></div>
     ${run.busy ? liveView(run, active) : ""}
     ${run.status === "failed" ? `<section class="sheet stack"><h2>It stopped</h2><p>${esc(run.headline)}</p><button class="btn main" id="retry">Try again</button></section>` : ""}
     ${run.batch ? `<p class="small row fromlist"><a href="/bulk/${run.batch.id}" data-go>Back to ${esc(run.batch.title)}</a>${run.busy ? "" : '<button class="btn plain" id="nextup">Next one that needs you</button>'}</p>` : ""}
@@ -237,6 +247,7 @@ function drawRun(run) {
     ${run.stale ? `<section class="sheet ask"><h2>This was checked more than a week ago</h2><p class="lede">People change jobs and news breaks. Check it again before you approve it.</p><button class="btn main gap" id="recheck">Check again</button></section>` : ""}
     ${done ? desk(run) : ""}
     ${!run.busy && run.hooks.length ? hooksList(run) : ""}
+    ${linkedInCard(run)}
     ${!run.busy && per ? identity(run) : ""}
     ${!run.busy && ["ready", "approved", "held", "question", "stopped"].includes(run.status) && (run.pick || run.hooks.length) ? otherSellers(run) : ""}
     ${!run.busy && run.working_ms > 500 ? `<p class="small quiet">${spent(run)}</p>` : ""}
@@ -268,7 +279,7 @@ function question(run) {
     ${canPaste ? noteForm() : ""}</section>`;
 }
 const day = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "long" });
-const noteForm = () => `<form id="note" class="stack gap"><label>Paste something the app couldn't see<textarea name="text" required placeholder="A LinkedIn post, a line from a call"></textarea></label><button class="btn">Judge this too</button></form>`;
+const noteForm = () => `<form id="note" class="stack gap"><label>Paste something the app couldn't see<textarea name="text" required placeholder="A line from a call, an email or an event"></textarea></label><button class="btn">Judge this too</button></form>`;
 
 function identity(run) {
   const d = run.person;
@@ -693,7 +704,7 @@ function how() {
     ["Which hook?", "Code", "Gives points for four things: does it matter to their job, does it lead to what you sell, how personal is it, how fresh is it. Bad news is never a reason to write. If nothing is good enough, nothing gets written."],
     ["The message", "AI writes, code checks", "One hook, one channel. Code checks every name and number. Then a second AI reads it as the person who would get it. One rewrite if something is wrong."],
     ["Your call", "You", "Edit, ask for a change, approve or turn it down. The app never sends anything."]].map(([a, b, c]) => `<li><b>${a}</b><span class="badge">${b}</span><p>${c}</p></li>`).join("")}</ol>
-  <h2 class="gap">What it assumes</h2><ul>${["A prospect is a named person at a company. If you only know the company, it suggests who to pick.", "LinkedIn stays closed. Its terms forbid automated reading, so you paste what you see there.", "It looks only at working life. Health, family, religion and private accounts are never a reason to write, and private reasons for leaving a job aren't repeated.", "A business challenge is fair to mention. Job cuts, lawsuits and accidents are not.", "The points are a judgement. They can be changed under “What you sell”."].map((x) => `<li>${x}</li>`).join("")}</ul>
+  <h2 class="gap">What it assumes</h2><ul>${["A prospect is a named person at a company. If you only know the company, it suggests who to pick.", "LinkedIn is searched for every live prospect, but only through the search engine. The app never opens LinkedIn or signs in, because its terms forbid automated reading. So it sees public profiles and posts, not everything.", "It looks only at working life. Health, family, religion and private accounts are never a reason to write, and private reasons for leaving a job aren't repeated.", "A business challenge is fair to mention. Job cuts, lawsuits and accidents are not.", "The points are a judgement. They can be changed under “What you sell”."].map((x) => `<li>${x}</li>`).join("")}</ul>
   <h2 class="gap">What it can't do</h2><ul>${["Read pages behind a login or a paywall, or listen to a podcast. For podcasts it uses the published description.", "Find much about people in small private companies. Then it asks you, or writes nothing.", "Find email addresses. It leaves that to you."].map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
 }
 

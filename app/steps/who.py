@@ -9,7 +9,7 @@ from datetime import date
 
 from ..rules import dates, names, text
 from ..shapes import PeopleFound
-from ..sources import apis, net
+from ..sources import apis, linkedin, net
 from ..sources import page as pages
 from .identity import drop, says_left, window
 
@@ -40,7 +40,13 @@ async def look(p: dict, say) -> list[dict]:
         if d["url"] not in seen and names.names_person(f"{d['title']}\n{d['text']}", name):
             seen.add(d["url"])
             out.append(d)
-    return out[:14]
+    try:  # Many people stand nowhere but on LinkedIn. The search engine's line about them says where they work.
+        for x in (await linkedin.look(name, p["company"], p["role"], "", p.get("linkedin", "")))["people"]:
+            if x["headline"] and x["company"] and names.same_name(x["name"], name):
+                out.append(apis.doc("article", x["url"], f"{name} on LinkedIn", f"{name}: {x['headline']}" + (f". {x['role']} at {x['company']}" if x["role"] else ""), publisher="LinkedIn"))
+    except Exception:
+        say("LinkedIn couldn't be searched, so the list may be shorter", "warn")
+    return out[:20]
 
 
 def _linked(a: dict, b: dict) -> bool:

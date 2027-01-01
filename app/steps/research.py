@@ -26,6 +26,7 @@ What counts, for this person
 - they_discussed: a podcast, talk or panel they were on, in the host's words.
 - their_action: a role, launch or project of theirs.
 - their_team: something in their own department, such as a job ad. An ad counts when it shows a problem or a plan, not because it exists.
+- A document marked “their own post” was written by this person. Its sentences are own_words.
 - their_company: news that changes this person's daily work.
 
 Rules
@@ -53,7 +54,7 @@ def prompt(person: dict, docs: dict[str, dict], today: date) -> str:
     out = [f"Today is {today}. Person: {person['name']}, {person['role'] or 'job unknown'} at {person['company']}" + (f", since {person['since']}" if person.get("since") else "") + ".\n"]
     for k, d in docs.items():
         body = d["text"] if d["kind"] in ("pasted", "jobs") else (window(d["text"], person["name"], 5000) if names.names_person(d["text"], person["name"]) else d["text"][:2200])
-        out.append(f"[{k}] {d['title']} ({d['publisher']}, {d['date'] or 'no date'})\n{body[:5200]}\n")
+        out.append(f"[{k}] {d['title']} ({d['publisher']}{', their own post' if d['kind'] == 'post' else ''}, {d['date'] or 'no date'})\n{body[:5200]}\n")
     return "\n".join(out)
 
 
@@ -179,6 +180,8 @@ _NEXT_TO = {"people": {"operations"}, "operations": {"people", "support", "finan
 
 def closeness(f: dict, d: dict, person: dict) -> str:
     """The AI says whose words they are. Code only agrees if the page backs it up."""
+    if d["kind"] == "post":  # The address says who wrote it.
+        return f["kind"] if f["kind"] == "their_action" else "own_words"
     if f["kind"] != "own_words" or d["kind"] == "pasted":
         return f["kind"]
     near = text.around(f["quote"], d["text"], 500)
@@ -292,7 +295,7 @@ def judge(findings: list[dict], docs: dict[str, dict], person: dict, seller: dic
                     "why": "" if private else f["why"], "kind": kind, "level": 5 if pasted else LEVELS[kind][0], "level_name": ("You pasted this: " if pasted else "") + LEVELS[kind][1].lower() if pasted else LEVELS[kind][1],
                     "date": d["date"], "when": "date unknown" if days is None else ("pasted by you" if pasted and not d["date"] else dates.in_words(d["date"], today)),
                     "url": "" if private else d["url"], "publisher": d["publisher"], "source_title": "" if private else d["title"], "context": "" if private else around, "pasted": pasted,
-                    "via_search": bool(d.get("via_search")), "gates": [{"key": g, "label": lab if ok else why, "ok": bool(ok)} for g, lab, ok, why in gates],
+                    "via_search": bool(d.get("via_search") or d.get("from_index")), "gates": [{"key": g, "label": lab if ok else why, "ok": bool(ok)} for g, lab, ok, why in gates],
                     "points": pts, "relevance": rel, "fit": how, "problem": problem["name"] if problem else None, "problem_id": problem["id"] if problem else None,
                     "sensitive": bad, "about_them": bool(on_page and (pasted or seen["company"] or seen["person"]) and not mixed), "failed": failed, "extra": f.get("extra", ""), "english": "" if private else en, "said": kind == "own_words"})
     return sorted(out, key=lambda h: (h["failed"] is not None, -h["points"]["total"], h["level"]))
@@ -334,7 +337,7 @@ async def read(brain, person: dict, docs: dict[str, dict], seller: dict, today: 
     use = docs
     if not use or not brain.can_read:
         return []
-    order = sorted(use, key=lambda k: (docs[k]["kind"] != "pasted", not names.names_person(docs[k]["text"], person["name"]), -(dates.parse(docs[k]["date"]) or date(2000, 1, 1)).toordinal()))
+    order = sorted(use, key=lambda k: (docs[k]["kind"] != "pasted", docs[k]["kind"] != "post" and not names.names_person(docs[k]["text"], person["name"]), -(dates.parse(docs[k]["date"]) or date(2000, 1, 1)).toordinal()))
     keep = order[:12] + [k for k in order[12:] if docs[k]["kind"] == "jobs"]
     answer = await brain.ask("research", ResearchRead, system(seller), prompt(person, {k: docs[k] for k in keep}, today))
     off = [f for f in answer.findings[:12] if f.doc in docs and not any(text.on_page(f.quote, docs[k]["text"]) for k in keep)]

@@ -50,7 +50,7 @@ If the internet fails, the examples still work.
 
 **How did you test it?** With four rounds of attacks, described in `docs/STRESS_TEST.md`. Then real people, which found worse mistakes. The best story: it wrote to a bank's CEO from an article about him stepping down. Now research can overturn the identity check. Say plainly what is still unmeasured.
 
-**Why no LinkedIn?** Its terms forbid automated reading. The rep can paste a post, and it goes through the same checks.
+**How do you use LinkedIn?** Every live prospect is looked up through the search engine, which shows public profiles and posts. The app never opens LinkedIn or logs in, because its terms forbid automated reading. So it misses what people post only to their network. Be open about that.
 
 **Why doesn't it send the email?** A person should read it first. "Open in Gmail" puts the approved draft in their own mailbox, and they press Send.
 

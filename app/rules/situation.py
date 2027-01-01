@@ -9,7 +9,7 @@ from datetime import date
 from . import dates, names, text
 
 _ON_LEAVE = re.compile(
-    r"\b(?:(?:is|'s|be|been|currently|now|while|went|goes|going|stays|remains) (?:\w+ )?on (?:(?:extended|maternity|paternity|parental|medical|sick|family|personal|annual|study|unpaid|temporary) )*(?:leave|sabbatical)"
+    r"\b(?:(?:is|am|'s|'m|be|been|currently|now|while|went|goes|going|stays|remains) (?:\w+ )?on (?:(?:extended|maternity|paternity|parental|medical|sick|family|personal|annual|study|unpaid|temporary) )*(?:leave|sabbatical)"
     r"|(?:taking|takes|begins|starts|started|begun) (?:an? |his |her |their )?(?:\w+ )?(?:leave of absence|sabbatical|(?:maternity|paternity|parental|medical|extended) leave)|on sabbatical|stepp(?:ed|ing) (?:back|away) (?:\w+ ){0,3}for (?:\w+ ){1,2}(?:weeks|months)|out of (?:the )?office until|during (?:his|her|their) (?:\w+ )?(?:leave|sabbatical))\b", re.I)
 _BACK = re.compile(r"\b(?:return(?:s|ed|ing)?|back|came back) from (?:\w+ ){0,4}(?:leave|sabbatical)\b", re.I)
 
@@ -20,17 +20,18 @@ def away(docs: dict[str, dict], person: str, company: str, today: date, website:
     gone = back = None
     for d in docs.values():
         pasted, days = d["kind"] == "pasted", dates.age(d["date"], today)
-        if not last or not pasted and (days is None or days > 180 or not names.names_person(f"{d['title']} {d['text']}", person) or not names.names_company(f"{d['title']} {d['text']}", company, website)):
+        if not last or not pasted and (days is None or days > 180) or not pasted and d["kind"] != "post" and (not names.names_person(f"{d['title']} {d['text']}", person) or not names.names_company(f"{d['title']} {d['text']}", company, website)):
             continue
         when = d["date"] or today.isoformat()
         for s in text.sentences(d["text"]):
             low = text.fold(s)
-            if last not in low.lower() and not pasted:
+            post = d["kind"] == "post" and bool(re.search(r"\bi(?:'m| am)?\s*$", low[:m.start()] if (m := _ON_LEAVE.search(low)) else "", re.I))
+            if last not in low.lower() and not pasted and not post:
                 continue
             m = _ON_LEAVE.search(low)
             if _BACK.search(low):
                 back = max(back or "", when)
-            elif m and (pasted or last in low[:m.start()].lower()[-90:]):  # The person has to come right before it. “Park explained the parental leave policy” is about something else.
+            elif m and (pasted or post or last in low[:m.start()].lower()[-90:]):  # The person has to come right before it. “Park explained the parental leave policy” is about something else.
                 gone = max(gone or "", when)
     return {"when": gone} if gone and (not back or back < gone) else None
 

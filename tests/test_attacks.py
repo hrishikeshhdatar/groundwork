@@ -137,6 +137,8 @@ def test_an_outage_halfway_can_be_tried_again(web, world, monkeypatch):
     working, calls = apis.search, []
 
     async def second_half_down(query, **kw):
+        if "LinkedIn" in query:
+            return []
         calls.append(query)
         if len(calls) > 1:
             raise apis.SearchDown("The search allowance is used up for now.")
@@ -264,7 +266,7 @@ def test_lists_from_other_tools(web, world, sheet):
     assert [(r["name"], r["role"], r["company"], r["website"], r["state"]) for r in rows] == [("Jo Park", "CMO", "Acme", rows[0]["website"], "ok")] and rows[0]["website"].endswith("acme.com")
 
 
-@pytest.mark.parametrize("site", ["linkedin.com/in/jopark", "https://www.instagram.com/acme", "jo@gmail.com"])
+@pytest.mark.parametrize("site", ["linkedin.com/company/acme", "https://www.instagram.com/acme", "jo@gmail.com"])
 def test_a_profile_is_not_a_company_site(web, site):
     r = web.post("/api/runs", json={"prospect": {**P, "website": site}})
     assert r.status_code == 422 and "own site" in r.json()["detail"]

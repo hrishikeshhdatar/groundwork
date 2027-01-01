@@ -10,6 +10,7 @@ from .llm import AIProblem, ask
 from .rules import dates, drafts, names, situation
 from .rules.score import channel_for
 from .rules.text import around, without_steering
+from .sources import apis, linkedin
 from .sources import page as pages
 from .steps import draft, identity, records, research, who
 
@@ -182,6 +183,25 @@ async def _records(desk, run, say, brain):
     run["next"] = "person" if not run.get("person_fixed") else "research"
 
 
+async def _linkedin(run, say) -> None:
+    """Every live prospect is looked up, whatever else is known. If it fails, the run goes on without it and says so."""
+    p = run["prospect"]
+    try:
+        li = await linkedin.look(p["name"], p["company"], p["role"], p["website"], p.get("linkedin", ""))
+    except Exception as e:
+        run["linkedin"] = {"down": True}
+        say(f"LinkedIn couldn't be searched. {e if isinstance(e, apis.SearchDown) else 'The search failed.'} Going on without it", "warn")
+        return
+    run["linkedin"] = {k: li[k] for k in ("profile", "posts", "others", "moved")}
+    lp, mine = li["profile"], [x for x in li["posts"] if x["kind"] == "post"]
+    if lp:
+        say(f"LinkedIn profile found: “{lp['headline'][:120] or lp['name']}”", "good" if lp["here"] else "warn")
+    else:
+        say(f"No LinkedIn profile that the search engine shows fits {p['name']} at {p['company']}" + (f". {li['others']} other people have this name" if li["others"] > 1 else ". One other person has this name" if li["others"] else ""))
+    if li["posts"]:
+        say(f"{len(mine)} of their own public posts, {len(li['posts']) - len(mine)} from the company")
+
+
 # 2 -----------------------------------------------------------------------------------------
 async def _person(desk, run, say, brain):
     p, today = run["prospect"], date.today()
@@ -199,6 +219,8 @@ async def _person(desk, run, say, brain):
             run.update(status="question", headline=q["title"], question=q)
             finish(run, "person", q["title"], "ask")
             return
+    if not case and p["name"] and config.HAS_SEARCH:
+        await _linkedin(run, say)
     if not case and not p["website"]:
         p["website"] = await who.website(p["company"], say)
         run["site_found"] = bool(p["website"])
@@ -242,6 +264,27 @@ async def _person(desk, run, say, brain):
     d["website"] = p["website"]
     run["person"] = d
     note(run, "Code", d["title"])
+    li = run.get("linkedin") or {}
+    lp, moved = li.get("profile"), li.get("moved")
+    if lp and d["verdict"] in ("unclear", "confirmed"):
+        left = any(c["status"] in ("left", "leaving", "died") for c in d["claims"])
+        if moved and not run["vouched"]:
+            d.update(verdict="conflict", title=f"{p['name']} seems to have moved to {moved['company']}", private=False,
+                     text=f"They wrote on LinkedIn that they started there ({dates.parse(moved['date']).strftime('%B %Y')})." if moved["date"] else "They wrote on LinkedIn that they started there.",
+                     options=[{"id": "follow", "label": f"Follow {p['name'].split()[0]} to {moved['company']}", "detail": moved["role"] or "Their new company", "name": p["name"], "role": moved["role"], "company": moved["company"]},
+                              {"id": "vouch", "label": f"They still work at {p['company']}", "detail": "You know better than the post. The run is marked “confirmed by you”."}, identity.drop()])
+        elif d["verdict"] == "unclear" and lp["here"] and not left:
+            if d["sources"]:
+                d.update(verdict="confirmed", title=f"{p['name']} works at {p['company']}", text=d["text"].rstrip(".") + ". Their LinkedIn headline, as the search engine shows it, agrees.")
+                say("Their LinkedIn headline settles it", "good")
+            else:
+                d["text"] += f" Their LinkedIn headline does say it: “{lp['headline'][:140]}”. A headline has no date, so it isn't enough by itself."
+        elif d["verdict"] == "unclear" and not lp["here"] and lp["company"]:
+            d["text"] += f" Their LinkedIn headline says something else: “{lp['headline'][:140]}”."
+            d["options"] = [{"id": "follow", "label": f"Follow {p['name'].split()[0]} to {lp['company']}", "detail": lp["role"] or "As their headline says", "name": p["name"], "role": lp["role"], "company": lp["company"]}, *d["options"]]
+        if lp["here"] and not d["role"] and lp["role"]:
+            d["role"] = lp["role"]
+            d["functions"] = names.functions_of(d["role"])
     own = profile.says(p.get("note", ""))  # Their own LinkedIn profile, saved by the rep. It settles a missing source, but never a report that they left.
     if d["verdict"] == "unclear" and own and not any(c["status"] in ("left", "leaving", "died") for c in d["claims"]) and names.same_name(own["name"], p["name"]) and names.same_company(own["company"], p["company"]):
         d.update(verdict="confirmed", title=f"{p['name']} is {identity.a_an(own['role'])} at {p['company']}", text="Their own LinkedIn profile says so. You saved it and added it here.", role=d["role"] or own["role"])
@@ -285,6 +328,10 @@ async def _research(desk, run, say, brain):
         await research.confirm_dates(docs, [person["name"], person["company"]])
     if jobs:
         say(f"Their job board has {len(jobs)} open roles")
+    posts = (run.get("linkedin") or {}).get("posts") or []
+    if posts:
+        say(f"{len(posts)} LinkedIn {'post' if len(posts) == 1 else 'posts'} found earlier {'is' if len(posts) == 1 else 'are'} read too")
+        docs = docs + [dict(x) for x in posts]
     if p.get("note"):
         docs = [{"kind": "pasted", "url": "", "title": "What you pasted", "text": p["note"], "publisher": "You", "date": dates.iso(dates.find(p["note"])), "date_from": "your text"}] + docs
     earlier = [d for d in run["docs"].values() if d["kind"] not in ("jobs", "pasted")]
@@ -322,7 +369,7 @@ async def _research(desk, run, say, brain):
     kinds = {}
     for d in run["docs"].values():
         kinds[d["kind"]] = kinds.get(d["kind"], 0) + 1
-    label = {"article": "web page", "podcast": "podcast", "filing": "filing"}
+    label = {"article": "web page", "podcast": "podcast", "filing": "filing", "post": "LinkedIn post"}
     parts = [f"{n} {label[k]}{'s' if n > 1 else ''}" if k in label else {"jobs": "the job board", "pasted": "your text"}[k] for k, n in kinds.items()]
     finish(run, "research", f"{len(found)} possible {'hook' if len(found) == 1 else 'hooks'}, from {', '.join(parts)}" if parts else "Nothing found")
     run["next"] = "proof"
@@ -368,6 +415,8 @@ async def _proof(desk, run, say, brain):
     # The page texts have done their job. Only what's needed to show and re-check a quote is kept.
     for k, d in run["docs"].items():
         d["text"] = "\n…\n".join([around(h["quote"], d["text"], 700) for h in hooks if h["doc"] == k and h["quote"]][:4]) or d["text"][:400]
+    for x in (run.get("linkedin") or {}).get("posts") or []:
+        x["text"] = x["text"][:200]
     run["checked_at"] = time.time()
     finish(run, "proof", f"{ok} of {len(hooks)} proven" if hooks else "Nothing to prove")
     run["next"] = "hook"

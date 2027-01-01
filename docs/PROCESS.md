@@ -63,6 +63,8 @@ flowchart TD
 
 **Stiff writing gets a second try, not a stop.** Code looks for phrases nobody says, sentences over 26 words and lines pasted from a source. These are matters of taste, so they can't block a message.
 
+**LinkedIn helps, but it doesn't decide alone.** The search engine's copy of a profile has no date, so a headline can back up one other source and can't replace it. A post is different: its address says who wrote it, and the number in it says when. So a post can be a reason to write, and a post about a new job stops the run. Comments by other people are cut off.
+
 **Hooks are compared across levels.** A fresh team signal can beat an old podcast.
 
 | Level | Example | Oldest allowed |

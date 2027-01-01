@@ -21,16 +21,16 @@ class SearchDown(RuntimeError):
     """Search didn't work. That says nothing about the prospect, so it must never look like “nothing found”."""
 
 
-async def search(query: str, *, topic="general", days: int | None = None, domains: list[str] | None = None, n=5) -> list[dict]:
+async def search(query: str, *, topic="general", days: int | None = None, domains: list[str] | None = None, n=5, deep=False) -> list[dict]:
     if not config.TAVILY_KEY:
         return []
-    body = {"query": query[:380], "topic": topic, "search_depth": "basic", "max_results": n, "include_raw_content": "text", "include_published_date": True}
+    body = {"query": query[:380], "topic": topic, "search_depth": "advanced" if deep else "basic", "max_results": n, "include_raw_content": "text", "include_published_date": True}
     if days:
         body["time_range"] = "year" if days > 31 else "month"
         body["filter_by_published_date"] = True
     if domains:
         body["include_domains"] = domains
-    meter.add("searches")
+    meter.add("searches", 2 if deep else 1)  # A deep search costs two.
     try:
         r = await net.client().post("https://api.tavily.com/search", json=body, headers={"Authorization": f"Bearer {config.TAVILY_KEY}"}, timeout=25)
         if r.status_code in (401, 403):
@@ -42,7 +42,7 @@ async def search(query: str, *, topic="general", days: int | None = None, domain
     except (net.httpx.HTTPError, ValueError, AttributeError):
         raise SearchDown("The search service didn't answer.")
     return [doc("article", x["url"], x.get("title"), x.get("raw_content") or x.get("content"), day=x.get("published_date"), date_from="search engine",
-                via_search=True) for x in found if isinstance(x, dict) and x.get("url") and "linkedin.com" not in x["url"]]
+                via_search=True) for x in found if isinstance(x, dict) and x.get("url") and ("linkedin.com" in x["url"]) == bool(domains and "linkedin.com" in domains)]  # LinkedIn has its own reader, in linkedin.py.
 
 
 async def gather_searches(queries: list[str], *, n=6) -> list[dict]:

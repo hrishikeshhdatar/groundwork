@@ -66,7 +66,7 @@ app/steps/records.py     may we write?
 app/profile.py           reads a LinkedIn profile saved as PDF
 app/marks.py             the Accuracy page
 app/rules/               plain rules: names, dates, quotes, points, sensitive topics, draft checks
-app/sources/             opening pages, search, podcasts, job boards, filings, web archive
+app/sources/             opening pages, search, LinkedIn through search, podcasts, job boards, filings, web archive
 app/llm.py               the only file that talks to an AI
 app/main.py              the web API
 cases/                   the saved examples
@@ -86,7 +86,7 @@ The tests use a made-up internet and a scripted AI, so they need no keys. They d
 ## What it assumes
 
 - A prospect is a named person at a company. With only a company, it suggests who to pick. With only a name, it lists who it finds at each company and asks.
-- LinkedIn's terms forbid automated reading, so the rep pastes what they see there, or adds the PDF that LinkedIn makes of a profile.
+- LinkedIn is searched for every live prospect, but only through the search engine: the profile's headline and current job, and public posts. The app never opens LinkedIn or signs in, because its terms forbid automated reading. The rep can add the PDF that LinkedIn makes of a profile.
 - Only working life counts. A private reason for leaving a job is never shown.
 - The points are a judgement, not a measurement. They can be changed on the "What you sell" page.
 - Loopback, Shortlane and Tallywright, the ready-made sellers, are made up, and so are eight of the eleven examples. They're marked.

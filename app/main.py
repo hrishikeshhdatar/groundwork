@@ -24,6 +24,7 @@ from .llm import AIProblem, ask
 from .rules import dates, drafts, names, text
 from .rules.score import DEFAULT_WEIGHTS, LEVELS
 from .shapes import SellerRead
+from .sources import linkedin
 from .steps import draft as drafting
 from .steps import records
 from .steps.records import STATUS
@@ -143,6 +144,11 @@ def clean_prospect(p: Prospect) -> dict:
         d["name"] = f"{first.strip()} {last.strip()}"  # "Jackman, Johanna"
     if d["name"] and d["name"] in (d["name"].lower(), d["name"].upper()) and re.search(r"[a-zA-Z]", d["name"]):
         d["name"] = " ".join("-".join(b[:1].upper() + b[1:].lower() for b in w.split("-")) for w in d["name"].split())
+    d["linkedin"] = linkedin.slug_of(d["website"]) or linkedin.slug_of(d["note"]) or linkedin.slug_of(d["name"])
+    if d["linkedin"]:  # A profile link says which person, wherever it was typed. It's no website and no evidence.
+        for k in ("website", "name"):
+            d[k] = "" if "linkedin.com/" in d[k].lower() else d[k]
+        d["note"] = re.sub(r"(?:https?://)?[\w.]*linkedin\.com/in/\S+", "", d["note"]).strip()
     d["website"] = re.sub(r"^https?://", "", d["website"], flags=re.I).split("?")[0].split("#")[0].strip("/ ")
     d["website"] = d["website"].split("@")[-1]  # An email address says which company, too.
     if d["website"] and not re.fullmatch(r"[\w.-]+\.[a-zA-Z]{2,}(?:/\S*)?", d["website"]):
@@ -211,6 +217,8 @@ def sheet(name: str, head: list[str], rows: list[list]) -> Response:
 def view(run: dict, did: str = "") -> dict:
     out = {k: v for k, v in run.items() if k not in ("found", "home_code", "docs")}
     out["docs"] = {k: {x: d.get(x) for x in ("kind", "publisher", "date")} for k, d in run["docs"].items()}
+    if run.get("linkedin"):
+        out["linkedin"] = {**run["linkedin"], "posts": [{k: x.get(k) for k in ("kind", "url", "title", "date")} for x in run["linkedin"].get("posts") or []]}
     out["busy"] = run["status"] in ("queued", "working")
     out["stale"] = engine.stale(run)
     s = run.get("seller") or {}
@@ -594,6 +602,8 @@ async def act(request: Request, rid: str, action: str, body: Act):
     if action == "note":
         if len(body.text.strip()) < 15:
             raise HTTPException(422, "Paste at least a sentence. The app looks for exact words in it.")
+        if not re.sub(r"https?://\S+|[\w.]*linkedin\.com/\S+", "", body.text).strip():
+            raise HTTPException(422, "A link alone can't be read here. Paste the words themselves. Public LinkedIn posts are already looked up for you.")
         run["prospect"]["note"] = body.text.strip()
         if not run.get("person") or run["person"]["verdict"] not in ("confirmed", "vouched"):
             raise HTTPException(422, "Settle who this person is first.")
