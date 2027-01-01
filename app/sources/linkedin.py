@@ -22,6 +22,21 @@ _MOVED = re.compile(r"\b(?:start(?:ing|ed)|began|beginning|accepted|taken on) (?
 _REPOST = re.compile(r"\breposted this\b", re.I)
 
 
+_PLACE = re.compile(r"\s(?:(?:San|New|Los|Las|Santa|St\.?|Greater|Navi|Cape|Hong|Tel|Kuala|Abu|Buenos|Mexico|Salt Lake) )?[A-Z][\w.'-]+(?:, [A-Z][\w.' -]+)+, [A-Z]{2}$")
+
+
+def tidy_post(body: str) -> str:
+    """Only what the author wrote: no page header, no other people's posts below it, no formatting marks."""
+    at = re.search(r"\bReport this post\b", body[:900])
+    if at:
+        body = body[at.end():]
+    body = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", body)
+    body = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", body)
+    body = re.sub(r"^\W*(?:[^\n]{2,60}[’']s Post\b)?\W*(?:View (?:organization page|profile) for [^\n]*)?", "", body.strip())
+    body = re.split(r"\bView (?:organization page|profile) for\b", body, maxsplit=1)[0]  # Below this comes somebody else's post that was shared.
+    return re.sub(r"[ \t]+", " ", re.sub(r"\s*\\+\s*", "\n", body)).strip()
+
+
 def slug_of(s: str) -> str:
     m = _IN.search(s or "")
     return m[1].lower().rstrip(".") if m else ""
@@ -69,6 +84,7 @@ def read_profile(d: dict, person: str, company: str, site: str = "") -> dict | N
     head = re.sub(r"^[#*\s]*" + re.escape(shown) + r"[\s#*|:,-]*", "", head.strip(), flags=re.I)
     head = re.sub(r"\s+", " ", head).strip(" #*-")
     headline = rest.strip() if " at " in rest and not (4 < len(head) <= 260 and len(head) > len(rest)) else (head if 4 < len(head) <= 260 else "") or rest.strip()
+    headline = _PLACE.sub("", " " + headline).strip()
     role, at = jobs[0] if jobs else ("", "")
     if not jobs:
         m = re.search(r"^(.{3,80}?) (?:at|@) ([^|•·,(]{2,60})", headline)
@@ -96,15 +112,17 @@ def read_post(d: dict, person: str, company: str, site: str, profile: dict | Non
         mine = fits(_PULSE.search(url)[1]) or bool(re.search(rf"\b(?:by|author)\b[:\s]+{re.escape(person)}\b", d["text"][:600], re.I))
     else:
         return None
-    body = _COMMENTS.split(d["text"], maxsplit=1)[0].strip()[:3000]
+    shared = _REPOST.search(d["text"][:300])
+    body = tidy_post(_COMMENTS.split(d["text"], maxsplit=1)[0].strip())[:3000]
     company_post = bool(by) and not mine and _letters(by).startswith(_letters(names.company_key(company))) and len(_letters(names.company_key(company))) > 3
-    if not (mine or company_post) or len(body) < 40 or _REPOST.search(body[:300]):
+    if not (mine or company_post) or len(body) < 40 or shared:
         return None
     if mine and not (profile and profile["knows_company"] or names.names_company(f"{d['title']} {body}", company, site)):
         return None  # Right name, but nothing ties it to this company. It could be a namesake.
     who = person if mine else company
     flat = re.sub(r"\s+", " ", body)
-    return apis.doc("post" if mine else "article", url, f"{who} on LinkedIn: {flat[:90]}", body, publisher="LinkedIn", day=written_on(url) or d["date"], date_from="the post's number" if written_on(url) else "search engine",
+    flat = flat if len(flat) < 90 else flat[:90].rsplit(" ", 1)[0] + "…"
+    return apis.doc("post" if mine else "article", url, f"{who} on LinkedIn: {flat}", body, publisher="LinkedIn", day=written_on(url) or d["date"], date_from="the post's number" if written_on(url) else "search engine",
                     from_index=True, **({"mentions": {"person": True, "company": True}} if mine else {}))
 
 

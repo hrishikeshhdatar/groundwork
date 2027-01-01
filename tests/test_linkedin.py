@@ -65,7 +65,7 @@ SAID = "We read every customer comment by hand for a year and still guessed what
 
 
 def test_every_live_prospect_is_looked_up_and_a_post_can_be_the_reason(web, world):
-    set_up(world, ResearchRead=[{"findings": [{**FOUND, "doc": "D3", "quote": SAID, "headline": "Read comments by hand", "problem_words": "positioning"}]}],
+    set_up(world, ResearchRead=[{"findings": [{**FOUND, "doc": "D2", "quote": SAID, "headline": "Read comments by hand", "problem_words": "positioning"}]}],
            DraftWritten=[{"subject": "comments by hand", "sentences": [{"text": "You said you read every customer comment by hand for a year and still had to guess at your positioning.", "source": "H1"}, {"text": "I'd guess the same thing came up every week and nobody had time to count it.", "source": None},
                                                                    {"text": "Loopback reads what customers write and shows you what to fix first.", "source": "S1"}, {"text": "Who reads them today?", "source": None}]}])
     world["found"]["LinkedIn"] = [PROFILE, {"url": post_url("jo-park-1", 9), "title": "Jo Park on LinkedIn", "text": SAID + "."}]
@@ -110,3 +110,15 @@ def test_a_bare_link_is_no_evidence(web, world):
     r = start(web)
     got = web.post(f"/api/runs/{r['id']}/note", json={"text": "https://www.linkedin.com/posts/jo-park-1_abc-activity-7412345678901234567-x"})
     assert got.status_code == 422 and "link alone" in got.json()["detail"]
+
+
+def test_only_what_the_author_wrote_is_kept():
+    raw = ("Des Traynor’s Post\nView profile for Des Traynor\nDes Traynor\nCo-Founder of Intercom\n2w\nReport this post\nWe launched a lot today: \\ Fin now does [Customer Success](https://x.com/a)! \\ It was a long year for the team.\n"
+           "View profile for Ann Lee\nAnn Lee\nSomething Ann wrote about the launch herself.\n41 Comments\nBo Ray\nGreat!")
+    x = linkedin.read_post(d(post_url("destraynor", 30), "x", raw), "Des Traynor", "Intercom", "", {"slug": "destraynor", "knows_company": True})
+    assert x["text"] == "We launched a lot today:\nFin now does Customer Success!\nIt was a long year for the team." and x["title"].startswith("Des Traynor on LinkedIn: We launched")
+
+
+def test_a_place_is_no_headline():
+    p = linkedin.read_profile(d("https://linkedin.com/in/destraynor", "Des Traynor", "Des Traynor\nFin Dublin, County Dublin, Ireland, IE\nAbout\nIntercom"), "Des Traynor", "Intercom")
+    assert p["headline"] == "Fin" or p["headline"] == "", p

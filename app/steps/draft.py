@@ -137,6 +137,8 @@ def system(channel: str, seller: dict, care: dict | None) -> str:
 
 def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None) -> str:
     whose = {"own_words": "their own words", "they_discussed": "a talk or podcast they were on", "their_action": "something they did", "their_team": "their own team", "their_company": "their company"}[hook["kind"]]
+    if "linkedin.com/posts" in hook.get("url", "") and hook["said"]:
+        whose = "a LinkedIn post they wrote, so “you wrote” is right"
     out = [f"To: {person['name']}, {person['role']} at {person['company']}",
            f"Hook {hook['id']} ({whose}, {hook['when']})\nQuote: \"{hook['quote']}\"" + (f"\nIt isn't in English. It means: {hook['english']}\nWrite in English. Say what they said in your own words, without quotation marks." if hook.get("english") else "") + (f"\nTitle of the page: {hook['source_title']}" if hook.get("source_title") else "") + (f"\nCounted by code: {hook['extra']}" if hook.get("extra") else ""),
            f"Why it matters to them: {hook['why']}", *([f"The problem it points to: {hook['problem']}"] if hook["problem"] else [])]
