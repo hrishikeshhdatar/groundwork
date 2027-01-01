@@ -148,9 +148,10 @@ function onePerson() {
       <label>Job title <span class="quiet">as on your list</span><input name="role" autocomplete="off" value="${esc(pre.role)}"></label></div>
       <div class="pair"><label>Company <span class="quiet">if you know it</span><input name="company" autocomplete="off" value="${esc(pre.company)}"></label>
       <label>Company website <span class="quiet">optional</span><input name="website" autocomplete="off" value="${esc(pre.website)}" placeholder="company.com" inputmode="url"></label></div>
-      <details><summary>Add something only you can see</summary><label><span class="quiet">A line from a call, an email or an event. Public LinkedIn posts are looked up for you. What you add goes through the same checks as everything else.</span><textarea name="note">${esc(pre.note)}</textarea></label></details>
-      <div class="row"><label class="btn file">Add their LinkedIn profile as a PDF<input type="file" id="profile" accept="application/pdf,.pdf"></label><span class="small quiet">On the profile, choose More, then Save to PDF. It helps most with people who aren't in the news.</span></div>
-      <p class="small quiet">Without a website, the app lists everyone it finds with that name, and you choose.</p>
+      <input type="hidden" name="linkedin" value="${esc(pre.linkedin)}">
+      <details><summary>Add something only you can see (optional)</summary><label><span class="quiet">A line from a call, an email or an event. Public LinkedIn posts are looked up for you. What you add goes through the same checks as everything else.</span><textarea name="note">${esc(pre.note)}</textarea></label>
+      <p class="small quiet gap-s">LinkedIn is searched for everybody. For somebody it shows little about, you can add their profile yourself: on the profile, choose More, then Save to PDF.</p><label class="btn file">Add a LinkedIn PDF<input type="file" id="profile" accept="application/pdf,.pdf"></label></details>
+      <p class="small quiet">LinkedIn and the web are searched for every person. Without a website, the app lists everyone it finds with that name, and you choose.</p>
       ${channelPicker()}
       <div class="row"><button class="btn main">Start research</button><button type="button" class="btn plain hide" id="clear">Clear the form</button></div>
     </form>
@@ -163,6 +164,7 @@ function onePerson() {
   if (given) one.dispatchEvent(new Event("change"));
   if (back && one.note.value) $("details", one).open = true;
   one.addEventListener("input", filled); filled();
+  one.elements.name.addEventListener("input", () => { one.elements.linkedin.value = ""; });  // Another name is another profile.
   $("#profile").onchange = attempt(async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const p = await readProfile(file).finally(() => { e.target.value = ""; });
@@ -283,6 +285,7 @@ function question(run) {
   return `<section class="sheet ask"><h2>${esc(q.title)}</h2><p class="lede">${esc(q.text)}</p>
     ${q.again && run.status === "held" ? `<div class="row gap">${run.watch ? `<span>On your watch list. Worth another look after ${day(run.watch.on)}.</span><button class="btn plain" data-do="unwatch">Stop watching</button>` : run.history.some((h) => h.what === "Looked again") ? "<span>You've looked again since.</span>" : '<button class="btn" data-do="watch">Put back on the watch list</button>'}<button class="btn plain" data-do="look">Look again now</button></div>` : ""}
     ${q.options.length ? `<div class="choices">${q.options.map((o) => `<button class="choice" data-answer="${esc(o.id)}"><b>${esc(o.label)}</b><span>${esc(o.detail)}</span>${o.quote ? `<span class="said">“${esc(o.quote)}”</span>` : ""}</button>${link(o.url) ? `<a class="small see" href="${link(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="See the source for ${esc(o.label)}">See the source</a>` : ""}`).join("")}</div>` : ""}
+    ${q.kind === "which" && onLinkedIn(run) ? `<p class="small quiet gap-s">Want to look yourself? ${onLinkedIn(run)}</p>` : ""}
     ${canPaste ? noteForm() : ""}</section>`;
 }
 const day = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "long" });

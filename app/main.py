@@ -129,6 +129,7 @@ class Prospect(Clean):
     company: str = Field("", max_length=80)
     website: str = Field("", max_length=200)
     note: str = Field("", max_length=6000)
+    linkedin: str = Field("", max_length=300)
 
 
 class NewRun(Clean):
@@ -188,7 +189,7 @@ def clean_prospect(p: Prospect) -> dict:
         d["name"] = f"{first.strip()} {last.strip()}"  # "Jackman, Johanna"
     if d["name"] and d["name"] in (d["name"].lower(), d["name"].upper()) and re.search(r"[a-zA-Z]", d["name"]):
         d["name"] = " ".join("-".join(b[:1].upper() + b[1:].lower() for b in w.split("-")) for w in d["name"].split())
-    d["linkedin"] = linkedin.slug_of(d["website"]) or linkedin.slug_of(d["note"]) or linkedin.slug_of(d["name"])
+    d["linkedin"] = linkedin.slug_of(d.get("linkedin") or "") or linkedin.slug_of(d["website"]) or linkedin.slug_of(d["note"]) or linkedin.slug_of(d["name"])
     if d["linkedin"]:  # A profile link says which person, wherever it was typed. It's no website and no evidence.
         for k in ("website", "name"):
             d[k] = "" if "linkedin.com/" in d[k].lower() else d[k]
@@ -692,6 +693,8 @@ async def act(request: Request, rid: str, action: str, body: Act):
         if opt["id"] == "fill":
             p = run["prospect"]
             return {"prefill": {k: p[k] for k in ("name", "role", "company", "note")} | {"website": ""}, "say": "Add their company or its website."}
+        if opt.get("slug"):
+            return {"prefill": {"name": opt["name"], "role": run["prospect"]["role"], "company": run["prospect"]["company"], "note": run["prospect"].get("note", ""), "website": "", "linkedin": f"https://www.linkedin.com/in/{opt['slug']}"}, "say": "Add where they work or study, then start."}
         if run["question"]["kind"] == "which":
             same = names.same_company(opt["company"], run["prospect"]["company"])
             to = {"name": opt["name"], "company": opt["company"], "website": "", "role": (run["prospect"]["role"] if same else "") or opt["role"] or run["prospect"]["role"]}

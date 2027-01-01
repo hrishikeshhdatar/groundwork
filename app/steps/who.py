@@ -29,8 +29,8 @@ def prompt(name: str, role: str, company: str, docs: dict[str, dict], today: dat
     return "\n".join(out + [f"[{k}] {d['title']} ({d['publisher']}, {d['date'] or 'no date'})\n{window(d['text'], name, 1500)}\n" for k, d in docs.items()])
 
 
-async def look(p: dict, say) -> list[dict]:
-    """Search results that name this person."""
+async def look(p: dict, say, unplaced: list | None = None) -> list[dict]:
+    """Search results that name this person. LinkedIn profiles that name no employer go into `unplaced`, so they aren't lost."""
     name = p["name"]
     say(f"No website given, so looking for everyone called {name}")
     asks = [f'"{name}" {p["company"]} {p["role"]}'.strip(), f'"{name}" company job title']
@@ -42,7 +42,12 @@ async def look(p: dict, say) -> list[dict]:
             out.append(d)
     try:  # Many people stand nowhere but on LinkedIn. The search engine's line about them says where they work.
         for x in (await linkedin.look(name, p["company"], p["role"], "", p.get("linkedin", "")))["people"]:
-            if x["headline"] and x["company"] and names.same_name(x["name"], name):
+            if not names.same_name(x["name"], name):
+                continue
+            if not (x["headline"] and x["company"]):
+                if unplaced is not None:
+                    unplaced.append({"url": x["url"], "slug": x["slug"], "headline": x["headline"]})
+            else:
                 out.append(apis.doc("article", x["url"], f"{name} on LinkedIn", f"{name}: {x['headline']}" + (f". {x['role']} at {x['company']}" if x["role"] else ""), publisher="LinkedIn"))
     except Exception:
         say("LinkedIn couldn't be searched, so the list may be shorter", "warn")
@@ -104,14 +109,19 @@ async def find(brain, p: dict, docs: list[dict], today: date) -> list[dict]:
     return options(await brain.ask("who", PeopleFound, SYSTEM, prompt(p["name"], p["role"], p["company"], numbered, today)), numbered, p, today)
 
 
-def question(p: dict, found: list[dict]) -> dict:
+def question(p: dict, found: list[dict], unplaced: list[dict] | tuple = ()) -> dict:
     typed = any(names.same_company(o["company"], p["company"]) for o in found)
     opts = list(found)
+    opts += [{"id": f"li{i}", "label": f"{p['name']} on LinkedIn", "detail": (f"Their headline: “{x['headline'][:140]}”. " if x["headline"] else "") + "It doesn't say where they work, so you add that next.", "url": x["url"], "slug": x["slug"], "name": p["name"], "role": "", "company": ""}
+             for i, x in enumerate(unplaced[:3])]
     if p["company"] and not typed:
         opts.append({"id": "typed", "label": f"Keep what I typed: {p['company']}", "detail": "No source puts them there yet. The app will look harder.", "name": p["name"], "role": p["role"], "company": p["company"]})
     opts.append({"id": "fill", "label": "None of these", "detail": "Go back and add their company or its website."})
+    if not found and unplaced:
+        one = len(unplaced) == 1
+        return {"kind": "which", "title": f"Found {p['name']} on LinkedIn, but not where they work", "text": ("This profile has" if one else "These profiles have") + " the right name but no employer that the search engine shows. " + ("Is this the person?" if one else "Is one of them the person?"), "options": opts + [drop()]}
     if not found:
-        return {"kind": "which", "title": f"Couldn't find where {p['name']} works", "text": "No page the app can read puts this name at a company. Many people have no public profile, so this isn't unusual.", "options": opts + [drop()]}
+        return {"kind": "which", "title": f"Couldn't find where {p['name']} works", "text": "The web and LinkedIn were both searched, and nothing the search engine shows puts this name at a company. That's common for students and people early in their career. Adding where they work or study helps most.", "options": opts + [drop()]}
     n = len(found)
     return {"kind": "which", "title": f"Which {p['name']} do you mean?", "text": (f"This name turns up at {n} companies. That can be different people, or one person who changed jobs." if n > 1 else "This is the only one the app found.") + " Choose one, and it's checked properly next.",
             "options": opts + [drop()]}

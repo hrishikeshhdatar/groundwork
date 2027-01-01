@@ -212,9 +212,10 @@ async def _linkedin(run, say) -> None:
 # 2 -----------------------------------------------------------------------------------------
 async def _person(desk, run, say, brain):
     p, today = run["prospect"], date.today()
-    case, looked = brain.case, []
-    if not p["website"] and not run.get("chosen") and p["name"] and not run["vouched"] and not profile.says(p.get("note", "")):
-        docs = cases.people(case) if case else await who.look(p, say)
+    case, looked, unplaced = brain.case, [], []
+    pointed = bool(p.get("linkedin") and p["company"])  # A profile and a company say who is meant. Everything after this is still checked.
+    if not p["website"] and not run.get("chosen") and not pointed and p["name"] and not run["vouched"] and not profile.says(p.get("note", "")):
+        docs = cases.people(case) if case else await who.look(p, say, unplaced)
         looked = docs
         found = await who.find(brain, p, docs, today)
         others = [o for o in found if not names.same_company(o["company"], p["company"])]
@@ -222,7 +223,9 @@ async def _person(desk, run, say, brain):
             others = []  # A company was given and several sources agree. An earlier job or one stray page isn't worth a question.
         say(f"{len(docs)} {'page names' if len(docs) == 1 else 'pages name'} somebody called {p['name']}, and they look like {len(found)} {'person' if len(found) == 1 else 'different people'}")
         if others or not found or not p["company"]:
-            q = who.question(p, found)
+            if unplaced:
+                say(f"{len(unplaced)} LinkedIn {'profile has' if len(unplaced) == 1 else 'profiles have'} this name but no employer")
+            q = who.question(p, found, unplaced)
             run.update(status="question", headline=q["title"], question=q)
             finish(run, "person", q["title"], "ask")
             return

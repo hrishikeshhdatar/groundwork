@@ -127,3 +127,15 @@ def test_a_place_is_no_headline():
 def test_a_copy_with_labels():
     p = linkedin.read_profile(d("https://linkedin.com/in/jo", "Jo Park", "# Jo Park\nHeadline: Business Owner at Acme Current role: Business Owner Location: Pune\nExperience"), "Jo Park", "Acme")
     assert p["headline"] == "Business Owner at Acme" and p["here"] and p["role"] == "Business Owner"
+
+
+def test_a_profile_without_an_employer_is_offered_not_lost(web, world):
+    set_up(world, PeopleFound=[{"people": []}])
+    world["found"]["LinkedIn"] = [{"url": "https://in.linkedin.com/in/jo-park-7", "title": "Jo Park | LinkedIn", "text": "Jo Park\nCurious about robots\nAbout\nHi"}]
+    r = start(web, website="", company="", role="")
+    o = r["question"]["options"][0]
+    assert r["status"] == "question" and "on LinkedIn, but not where they work" in r["headline"] and o["id"] == "li0" and "jo-park-7" in o["url"]
+    back = web.post(f"/api/runs/{r['id']}/answer", json={"option": "li0"}).json()["prefill"]
+    assert back["linkedin"].endswith("/in/jo-park-7") and back["name"] == "Jo Park"
+    again = start(web, website="", company="Acme", role="", linkedin=back["linkedin"])  # The same question isn't asked twice.
+    assert again["prospect"]["linkedin"] == "jo-park-7" and (again.get("question") or {}).get("kind") != "which"
