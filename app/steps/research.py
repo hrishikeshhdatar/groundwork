@@ -10,7 +10,7 @@ from ..llm import AIProblem
 from ..rules import dates, names, sensitive, situation, text
 from ..rules.score import LEVELS, MAX_AGE, points
 from ..shapes import Found, LinkRead, ResearchRead
-from ..sources import apis, net
+from ..sources import apis, net, social
 from ..sources import page as pages
 from .identity import window
 
@@ -67,6 +67,7 @@ async def gather(person: dict, website: str, home_code: str, say, trouble: list[
         apis.search(f"{n} {c} podcast webinar conference speaker", n=4),
         *([apis.search(f"{n} {c} letter to shareholders employees customers priorities {year}", n=4)] if "whole_company" in (person.get("functions") or []) else []),  # Chief executives say what worries them in letters and results calls.
         apis.search(f"{n} {c}", domains=["youtube.com"], n=3),
+        social.look(n, c),
         apis.search(f"{c} news", topic="news", days=180, n=5),
         apis.search(f"{c} layoffs OR lawsuit OR breach {year}", topic="news", days=180, n=3),
     ]
@@ -82,6 +83,10 @@ async def gather(person: dict, website: str, home_code: str, say, trouble: list[
                 say(str(r), "warn")
         elif not isinstance(r, Exception):
             docs += r
+    docs = social.sift(docs, n, c, website)
+    posts = [d for d in docs if social.site(d["url"])]
+    if posts:
+        say(f"{len(posts)} public {'post' if len(posts) == 1 else 'posts'} about their work on " + ", ".join(sorted({d["publisher"] for d in posts})))
     return docs, jobs, board
 
 
@@ -154,7 +159,7 @@ async def confirm_dates(docs: list[dict], about: list[str], most: int = 20) -> N
     """A search engine's date can be the day a page was last touched, which makes old news look fresh.
     So the page itself is asked, and the older date wins. If nothing but the search engine gives a date,
     the document is marked, and nothing in it can be called current."""
-    pick = [d for d in docs if d.get("via_search") and any(a and text.norm(a) in text.norm(d["text"]) for a in about)][:most]
+    pick = [d for d in docs if d.get("via_search") and not social.site(d["url"]) and any(a and text.norm(a) in text.norm(d["text"]) for a in about)][:most]
 
     async def one(d):
         written, sure = near_title(d), False

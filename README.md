@@ -37,7 +37,7 @@ A `Dockerfile` and `render.yaml` are included for hosts that keep one server run
 | --- | --- | --- |
 | 1. May we write? | Opt-outs, customers, colleagues' deals. Before anything is looked up | Code |
 | 2. Right person? | The company's own page as a visitor sees it, plus one independent source | AI reads, code decides, you settle doubts |
-| 3. What's new? | Interviews, podcasts, talks, video, news, filings, job ads, and what you paste | AI reads |
+| 3. What's new? | Interviews, podcasts, talks, video, public posts on X, Instagram and Facebook, news, filings, job ads, and what you paste | AI reads |
 | 4. Is it true? | Exact words, right person, current job, a known date | Code |
 | 5. Which hook? | Points for relevance, fit, closeness and freshness. Bad news is never a reason | AI labels, code gives points |
 | 6. The message | Email, LinkedIn note, LinkedIn message, follow-up or call opener | AI writes, code checks, a second AI reads it cold |

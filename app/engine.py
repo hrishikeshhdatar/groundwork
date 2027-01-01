@@ -10,7 +10,7 @@ from .llm import AIProblem, ask
 from .rules import dates, drafts, names, situation
 from .rules.score import channel_for
 from .rules.text import around, without_steering
-from .sources import apis, linkedin
+from .sources import apis, linkedin, social
 from .sources import page as pages
 from .steps import closer, draft, identity, records, research, who
 
@@ -337,7 +337,7 @@ async def _research(desk, run, say, brain):
     if brain.case:
         docs, jobs, board = cases.research_sources(brain.case, say)
     else:
-        say("Searching interviews, podcasts, talks, video, news and the company's job board")
+        say("Searching interviews, podcasts, talks, video, X, Instagram, Facebook, news and the company's job board")
         if not config.HAS_SEARCH:
             say("No search key is set, so only podcasts, job boards and the company's site are searched", "warn")
         trouble: list[str] = []
@@ -353,7 +353,7 @@ async def _research(desk, run, say, brain):
         docs = docs + [dict(x) for x in posts]
     if p.get("note"):
         docs = [{"kind": "pasted", "url": "", "title": "What you pasted", "text": p["note"], "publisher": "You", "date": dates.iso(dates.find(p["note"])), "date_from": "your text"}] + docs
-    earlier = [d for d in run["docs"].values() if d["kind"] not in ("jobs", "pasted")]
+    earlier = social.sift([d for d in run["docs"].values() if d["kind"] not in ("jobs", "pasted") and not d.get("from_index")], p["name"], p["company"], p["website"]) + [d for d in run["docs"].values() if d["kind"] not in ("jobs", "pasted") and d.get("from_index")]
     run["docs"] = {}
     merged = research.merge([d for d in docs if d["kind"] == "pasted"] + earlier + [d for d in docs if d["kind"] != "pasted"])
     kept = store(run, merged, say, prefix="D")
@@ -388,8 +388,8 @@ async def _research(desk, run, say, brain):
     kinds = {}
     for d in run["docs"].values():
         kinds[d["kind"]] = kinds.get(d["kind"], 0) + 1
-    label = {"article": "web page", "podcast": "podcast", "filing": "filing", "post": "LinkedIn post"}
-    parts = [f"{n} {label[k]}{'s' if n > 1 else ''}" if k in label else {"jobs": "the job board", "pasted": "your text"}[k] for k, n in kinds.items()]
+    label = {"article": "web page", "podcast": "podcast", "filing": "filing", "post": "post of their own"}
+    parts = [(f"{n} posts of their own" if k == "post" and n > 1 else f"{n} {label[k]}{'s' if n > 1 else ''}") if k in label else {"jobs": "the job board", "pasted": "your text"}[k] for k, n in kinds.items()]
     finish(run, "research", f"{len(found)} possible {'hook' if len(found) == 1 else 'hooks'}, from {', '.join(parts)}" if parts else "Nothing found")
     run["next"] = "proof"
 
