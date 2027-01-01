@@ -8,9 +8,9 @@
   --ui: "Schibsted", system-ui, sans-serif; --voice: "Newsreader", Georgia, serif;
 }
 [data-theme=dark] {
-  --ground: #0f1f1e; --sheet: #182d2b; --ink: #e3ecea; --quiet: #a3b8b3; --line: #2f4845; --marker-soft: #4d4217;
+  --ground: #000; --sheet: #141414; --ink: #ededed; --quiet: #a8a8a8; --line: #2e2e2e; --marker-soft: #463b10;
   --pass: #6fd0ab; --fail: #ff9d8c; --wait: #f0c161;
-  --fill: #dfe9e6; --fill-hover: #fff; --on-fill: #0f1f1e; --bar: #0a1615; --edge: #6d8781; --hint: #8fa59f; --soft: #2a423f; --press: #2a423f; --hover: #203835; --field: #122422; --bad-soft: #4a2119; --bad-ink: #ffcfc6;
+  --fill: #ededed; --fill-hover: #fff; --on-fill: #000; --bar: #000; --edge: #757575; --hint: #949494; --soft: #2a2a2a; --press: #2a2a2a; --hover: #1e1e1e; --field: #0a0a0a; --bad-soft: #4a2119; --bad-ink: #ffcfc6;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -157,7 +157,8 @@ textarea.tall { min-height: 13.5rem; } form.over { outline: 3px dashed var(--ink
 #theme { margin-left: auto; min-height: 2.2rem; padding: .25rem .8rem; border: 1.5px solid #6d8781; border-radius: 4px; background: transparent; color: #fff; font-size: .9rem; font-weight: 600; cursor: pointer; } #theme:hover { border-color: #fff; }
 .top :focus-visible { outline-color: var(--marker); box-shadow: none; }
 [data-theme=dark] .example:hover .what { background: var(--marker-soft); }
-[data-theme=dark] #toast, [data-theme=dark] #tour { background: #24403c; }
+[data-theme=dark] #toast, [data-theme=dark] #tour { background: #2a2a2a; }
+[data-theme=dark] .top { border-bottom: 1px solid var(--line); } [data-theme=dark] .top nav a:not([aria-current]):not(:hover) { color: #c9c9c9; } [data-theme=dark] #theme { border-color: #757575; }
 #tour .btn.main:hover { background: #ffe68a; } #tour .btn.plain:hover { background: transparent; }
 @media (max-width: 62rem) { .top nav { order: 3; width: 100%; } }
 @media (min-width: 62.01rem) and (max-width: 72rem) { .top { column-gap: 1.2rem; } .top nav { column-gap: 1rem; } }
