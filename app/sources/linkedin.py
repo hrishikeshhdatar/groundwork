@@ -25,8 +25,8 @@ _REPOST = re.compile(r"\breposted this\b", re.I)
 _PLACE = re.compile(r"\s(?:(?:San|New|Los|Las|Santa|St\.?|Greater|Navi|Cape|Hong|Tel|Kuala|Abu|Buenos|Mexico|Salt Lake) )?[A-Z][\w.'-]+(?:, [A-Z][\w.' -]+)+, [A-Z]{2}$")
 
 
-_WALL = re.compile(r"^(?:[^\n]{0,60}\n)?\W*(?:Agree & Join LinkedIn|LinkedIn respects your privacy|Sign in to view more content|Join now to view|Sign in\b|New to LinkedIn)", re.I)
-_WALL_LINE = re.compile(r"Agree & Join LinkedIn|By clicking Continue|User Agreement|Cookie Policy|Privacy Policy|respects your privacy|essential and non-essential cookies|Sign in\b|Create your free account|Join now|New to LinkedIn|Email or phone|Forgot password|Skip to main content|^\W*(?:or|Password|Show|Accept|Reject|Continue)\W*$", re.I)
+_WALL = re.compile(r"^(?:[^\n]{0,60}\n)?\W*(?:Agree & Join LinkedIn|LinkedIn respects your privacy|Sign in to view more content|Join now to view|Sign in\b|New to LinkedIn|LinkedIn is better on the app)", re.I)
+_WALL_LINE = re.compile(r"Agree & Join LinkedIn|By clicking Continue|User Agreement|Cookie Policy|Privacy Policy|respects your privacy|essential and non-essential cookies|Sign in\b|Create your free account|Join now|New to LinkedIn|Email or phone|Forgot password|Skip to main content|better on the app|Don.t have the app|Microsoft Store|Open the app|^\W*(?:or|Password|Show|Accept|Reject|Continue)\W*$", re.I)
 
 
 def past_the_wall(body: str) -> str:

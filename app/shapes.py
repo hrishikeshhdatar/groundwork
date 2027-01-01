@@ -64,6 +64,16 @@ class ResearchRead(BaseModel):
     tools: list[Tool] = Field(default_factory=list, description="Products that do the same job as ours and that this company uses or makes. Usually empty.")
 
 
+class Link(BaseModel):
+    id: str = Field(description="Id of the quote")
+    holds: bool = Field(description="True only if the quote itself describes a situation in which this problem usually follows")
+    why: str = Field(description="One plain sentence of at most 18 words that says why it does or doesn't follow")
+
+
+class LinkRead(BaseModel):
+    links: list[Link]
+
+
 class Line(BaseModel):
     text: str
     source: str | None = Field(None, description="Id of the source this sentence states (H… or S…). Null for a guess or a question.")

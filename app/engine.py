@@ -448,6 +448,12 @@ def same_reason(a: dict, b: dict) -> bool:
 
 # 5 -----------------------------------------------------------------------------------------
 async def _hook(desk, run, say, brain):
+    if run["mode"] == "live" and config.HAS_AI and not run.get("doubted"):
+        try:
+            await research.doubt(brain, run["hooks"], seller_of(desk, run))
+            run["doubted"] = True
+        except AIProblem:
+            say("The second opinion on the step to your product didn't come through, so judge that yourself", "warn")
     best = [h for h in run["hooks"] if not h["failed"]]
     for h in run["hooks"][:8]:
         say(f"{h['points']['total']} points. {h['headline']}" + (f". {h['failed']['why']}" if h["failed"] else ""), "bad" if h["failed"] else "good")

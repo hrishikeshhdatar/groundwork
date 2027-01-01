@@ -88,3 +88,22 @@ def test_linkedins_sign_in_box_is_not_a_post():
     assert got and got["text"].startswith("We spent") and "Agree" not in got["title"]
     assert linkedin.read_post(d(url, "Jo Park", wall), "Jo Park", "Acme", "", me) is None
     assert linkedin.read_post(d(url, "Jo Park", "LinkedIn respects your privacy\nLinkedIn and 3rd parties use essential and non-essential cookies to show you ads."), "Jo Park", "Acme", "", me) is None
+
+
+@pytest.mark.parametrize("title,body,on", [
+    ("The AI Gap Is Becoming a Chasm", "Drawing on a new essay from Microsoft CEO Satya Nadella, NLW explores how costs are widening the gap.", False),
+    ("Microsoft's Nadella's big bet", "We look at the news of the week.", False),
+    ("Satya Nadella on open models", "Who wins?", True),
+    ("Engineering after code becomes cheap", "Today's guest is Satya Nadella, Microsoft's CEO.", True),
+    ("Shift change", "Host Al sits down with Satya Nadella to talk about work.", True)])
+def test_a_show_about_somebody_is_not_a_show_with_them(title, body, on):
+    assert research.was_on({"title": title, "text": body}, {"name": "Satya Nadella"}) is on
+
+
+def test_a_true_quote_with_a_far_fetched_link_gets_no_message(web, world):
+    set_up(world, LinkRead=[{"links": [{"id": "H1", "holds": False, "why": "Wanting a better bed says nothing about feedback."}]}])
+    from tests.test_live import FOUND
+    world["ai"]["ResearchRead"] = [{"findings": [{**FOUND, "problem_words": "", "quote": "Jo Park said the new beds are what she always wanted to build"}]}]
+    world["found"]["Jo Park"] = [{**world["found"]["Jo Park"][0], "text": world["found"]["Jo Park"][0]["text"] + " Jo Park said the new beds are what she always wanted to build."}]
+    r = start(web)
+    assert r["status"] == "held" and r["hooks"][0]["failed"]["gate"] == "link" and "stretch" in r["hooks"][0]["failed"]["why"]

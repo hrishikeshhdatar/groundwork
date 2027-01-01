@@ -32,7 +32,7 @@ def web():
 @pytest.fixture
 def world(monkeypatch):
     """pages: address to HTML. feeds: part of an address to JSON. found: part of a search to results. ai: name of the answer's shape to answers."""
-    w = {"pages": {}, "feeds": {}, "found": {}, "ai": {}, "asked": [], "prompts": [], "opened": []}
+    w = {"pages": {}, "feeds": {}, "found": {}, "ai": {"LinkRead": [{"links": []}]}, "asked": [], "prompts": [], "opened": []}
 
     async def page(url):
         w["opened"].append(url)
