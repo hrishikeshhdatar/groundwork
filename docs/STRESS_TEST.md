@@ -69,7 +69,7 @@ The first test used cases I made up. This one ran real people from different ind
 | One person's old and new jobs were listed as different people | One person is one choice |
 | Looking at another message undid an approval | Each message is approved by itself |
 | Drafts repeated their words as if they were ours, or said "we" about them | Both are blocked |
-| A new visitor saw an empty dashboard | One button fills it with the examples |
+| A new visitor saw an empty dashboard | The first visit puts in example runs, marked as examples |
 
 Every line in the second table has a test in `tests/test_review.py`.
 

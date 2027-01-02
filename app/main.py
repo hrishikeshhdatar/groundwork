@@ -276,8 +276,18 @@ def sheet(name: str, head: list[str], rows: list[list]) -> Response:
     return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
+def frame_of(run: dict, channel: str) -> dict:
+    return drafts.frame(channel, run["prospect"]["name"], run.get("seller") or seller.default())
+
+
+def letter(run: dict, channel: str) -> str:
+    """The message as it's sent, with the greeting and the signature."""
+    return drafts.whole(channel, run["drafts"][channel]["sentences"], frame_of(run, channel))
+
+
 def view(run: dict, did: str = "") -> dict:
     out = {k: v for k, v in run.items() if k not in ("found", "home_code", "docs")}
+    out["drafts"] = {k: {**d, "frame": frame_of(run, k), "full": letter(run, k)} for k, d in run["drafts"].items()}
     out["docs"] = {k: {x: d.get(x) for x in ("kind", "publisher", "date")} for k, d in run["docs"].items()}
     if run.get("linkedin"):
         out["linkedin"] = {**run["linkedin"], "posts": [{k: x.get(k) for k in ("kind", "url", "title", "date")} for x in run["linkedin"].get("posts") or []]}
@@ -296,7 +306,7 @@ def brief(run: dict) -> dict:
     p, hook = run["prospect"], next((h for h in run["hooks"] if h["id"] == run.get("pick")), None)
     return {"id": run["id"], "created": run["created"], "status": run["status"], "headline": run["headline"], "name": p["name"] or p["company"], "role": p["role"], "company": p["company"],
             "mode": run["mode"], "case": run.get("case"), "seconds": round(run["working_ms"] / 1000, 1), "channel": run["channel"] if run["drafts"] else None, "feedback": run.get("feedback"),
-            "batch": (run.get("batch") or {}).get("id"), "asked": bool(run.get("asked")), "sent_back": bool(run.get("sent_back")), "seller": (run.get("seller") or {}).get("company", ""), "hook": hook and {"text": hook["headline"], "points": hook["points"]["total"]}}
+            "batch": (run.get("batch") or {}).get("id"), "asked": bool(run.get("asked")), "shipped": bool(run.get("shipped")), "sent_back": bool(run.get("sent_back")), "seller": (run.get("seller") or {}).get("company", ""), "hook": hook and {"text": hook["headline"], "points": hook["points"]["total"]}}
 
 
 def find(request: Request, rid: str) -> dict:
@@ -356,16 +366,21 @@ async def create(request: Request, body: NewRun):
 
 
 @app.post("/api/runs/examples")
-async def all_examples(request: Request):
-    """Fills an empty dashboard. Uses the prepared answers, so it's quick and costs no AI or search."""
-    if db.runs(request.state.desk, 1):
+async def all_examples(request: Request, first: int = 0):
+    """Example runs, so a dashboard is never empty. Prepared answers, so they're there at once and cost no AI or search.
+    `first` is the automatic one: once per browser. Somebody who deletes them doesn't get them back unasked."""
+    did = request.state.desk
+    if db.runs(did, 1):
         raise HTTPException(422, "This dashboard already has runs.")
+    if first and (request.state.user or not db.claim(f"history:{did}", 400 * 86400)):
+        return {"started": 0}
     use_runs(request, len(cases.CASES))
+    runs = []
     for c in reversed(cases.listed()):
         run = engine.blank(dict(cases.get(c["id"])["prospect"]), "auto", mode="saved", case=c["id"])
         run.update(prepared=True, seller=seller.ready(c.get("seller") or "loopback"))
-        engine.start(request.state.desk, db.add_run(request.state.desk, run))
-    return {"started": len(cases.CASES)}
+        runs.append(run)
+    return {"started": await engine.prepare(did, runs)}
 
 
 # Bulk search --------------------------------------------------------------------------------
@@ -591,7 +606,7 @@ def bulk_results(request: Request, bid: str):
         for ch in ready or [None]:  # Only an approved message leaves the app.
             d = r["drafts"][ch] if ch else None
             rows.append([place[r["id"]]["rank"] or "", place[r["id"]]["rank_why"], p["name"], (r.get("person") or {}).get("role") or p["role"], p["company"], p["website"], RESULT[r["status"]], r["headline"], h["headline"] if h else "", h["points"]["total"] if h else "", h["url"] if h else "",
-                         drafts.CHANNELS[ch]["label"] if ch else "", d["subject"] if d else "", " ".join(s["text"] for s in d["sentences"]) if d else ""])
+                         drafts.CHANNELS[ch]["label"] if ch else "", d["subject"] if d else "", letter(r, ch) if d else ""])
     return sheet("bulk-results.csv", ["write first", "why this place", "name", "role", "company", "website", "status", "what happened", "reason to write", "points", "source", "channel", "subject", "approved message"], rows)
 
 
@@ -834,7 +849,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
             parts = [p for p in re.split(r"(?<=[.!?])\s+", body.text.strip()) if p]
             lines = [{"text": t, "source": old.get(t) or (hook["id"] if len({w for w in re.findall(r"\w{5,}", t.lower())} & set(re.findall(r"\w{5,}", hook["quote"].lower()))) >= 2 else None)} for t in parts]
             subject = body.subject.strip() if drafts.CHANNELS[run["channel"]]["subject"] else ""
-            checks = drafts.check(run["channel"], subject, lines, drafting.context(run["person"], hook, s, run["care"], [], vouched=body.vouched, around=engine.around_of(run)))
+            checks = drafts.check(run["channel"], subject, lines, drafting.context(run["person"], hook, s, run["care"], [], vouched=body.vouched, around=engine.around_of(run), channel=run["channel"]))
             if action == "check":
                 return {"checks": checks}
             changed = [l["text"] for l in lines] != [l["text"] for l in d["sentences"]] or subject != d["subject"]
@@ -882,7 +897,7 @@ async def act(request: Request, rid: str, action: str, body: Act):
         if run["channel"] not in ready:
             raise HTTPException(422, "Only an approved message is saved to the CRM.")
         h = next(h for h in run["hooks"] if h["id"] == d["hook"])
-        said = await crm.save(did, {**run["prospect"], "role": run["person"]["role"]}, drafts.CHANNELS[run["channel"]]["label"], d["subject"], " ".join(x["text"] for x in d["sentences"]), f"{h['headline']} ({h['url'] or h['publisher']})")
+        said = await crm.save(did, {**run["prospect"], "role": run["person"]["role"]}, drafts.CHANNELS[run["channel"]]["label"], d["subject"], letter(run, run["channel"]), f"{h['headline']} ({h['url'] or h['publisher']})")
         d["in_crm"] = time.time()
         engine.note(run, me["name"] if me else "You", said)
         log(f"Saved the message to {run['prospect']['name']} in HubSpot")
@@ -988,7 +1003,7 @@ def export(request: Request):
         for ch in ready:
             d = r["drafts"][ch]
             h = next(h for h in r["hooks"] if h["id"] == d["hook"])
-            rows.append([r["prospect"]["name"], r["person"]["role"], r["prospect"]["company"], drafts.CHANNELS[ch]["label"], d["subject"], " ".join(s["text"] for s in d["sentences"]),
+            rows.append([r["prospect"]["name"], r["person"]["role"], r["prospect"]["company"], drafts.CHANNELS[ch]["label"], d["subject"], letter(r, ch),
                                                h["headline"], h["url"], time.strftime("%Y-%m-%d", time.gmtime(d.get("approved_at") or r.get("approved_at") or r["created"]))])
     return sheet("approved-messages.csv", ["name", "role", "company", "channel", "subject", "message", "hook", "source", "approved"], rows)
 
@@ -1060,7 +1075,9 @@ def forget_me(request: Request, response: Response):
     """Everything this browser has stored here, gone for good."""
     db.forget(request.state.desk)
     if not request.state.user:
-        response.delete_cookie("desk", path="/")
+        fresh = secrets.token_urlsafe(18)  # A new, empty desk. It doesn't get the example runs unasked.
+        db.claim(f"history:{fresh}", 400 * 86400)
+        response.set_cookie("desk", fresh, max_age=31536000, httponly=True, samesite="lax", secure=config.SECURE_COOKIE)
     return {"ok": True}
 
 
@@ -1115,7 +1132,7 @@ async def read_seller(request: Request, body: Act):
     except AIProblem as e:
         raise HTTPException(503, str(e))
     old = seller.opened(db.seller(request.state.desk))["own"] or {}
-    return {**seller.clean({**old, **r.model_dump(), "proofs": []}), "sender": old.get("sender", "")}
+    return {**seller.clean({**old, **r.model_dump(), "proofs": []}), "sender": old.get("sender", ""), "signature": old.get("signature", "")}
 
 
 # Points that follow replies ----------------------------------------------------------------
@@ -1132,10 +1149,10 @@ def points_now(did: str) -> dict:
 
 
 @app.get("/api/tuning")
-def tuning(request: Request, example: int = 0):
+def tuning(request: Request):
     now = points_now(request.state.desk)
     me = request.state.user
-    return {**learn.suggest(learn.example() if example else heard(request), DEFAULT_WEIGHTS if example else now), "example": bool(example), "tuned": bool((db.seller(request.state.desk) or {}).get("tuned")), "may": not me or me["role"] == "admin"}
+    return {**learn.suggest(heard(request), now), "tuned": bool((db.seller(request.state.desk) or {}).get("tuned")), "may": not me or me["role"] == "admin"}
 
 
 @app.post("/api/tuning/{action}")

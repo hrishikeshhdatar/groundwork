@@ -57,10 +57,3 @@ def suggest(sent: list[dict], weights: dict) -> dict:
            "Nobody has answered yet, so there is nothing to compare." if not base else
            "The points already fit your replies." if not ready else f"Based on {n} messages, of which {answered} got an answer.")
     return {"sent": n, "answered": answered, "need": ENOUGH, "ready": ready, "say": say, "table": table, "weights": new}
-
-
-def example() -> list[dict]:
-    """Made-up replies, to show how this works before there are real ones. They can't be applied."""
-    many = lambda n, hit, **k: [{**k, "answered": i < hit} for i in range(n)]
-    return (many(20, 7, closeness="own_words", fit="names_it", relevance="direct", freshness="30") + many(16, 2, closeness="their_company", fit="makes_it_likely", relevance="adjacent", freshness="90")
-            + many(14, 5, closeness="their_team", fit="names_it", relevance="direct", freshness="30") + many(10, 1, closeness="they_discussed", fit="makes_it_likely", relevance="direct", freshness="180"))

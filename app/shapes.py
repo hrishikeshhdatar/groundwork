@@ -80,7 +80,7 @@ class Line(BaseModel):
 
 
 class DraftWritten(BaseModel):
-    subject: str = Field("", description="2 to 6 plain words. Empty for LinkedIn messages and calls.")
+    subject: str = Field("", description="2 to 5 words that name the topic. Empty for LinkedIn messages and calls.")
     sentences: list[Line] = Field(description="One entry per sentence. No greeting and no sign-off.")
 
 

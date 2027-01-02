@@ -354,7 +354,7 @@ def test_no_answers_at_all_teaches_nothing():
 def test_points_are_used_only_after_somebody_agrees(web, world, monkeypatch):
     set_up(world)
     assert web.post("/api/tuning/apply").status_code == 422
-    assert web.get("/api/tuning?example=1").json()["ready"] and web.get("/api/tuning").json()["sent"] == 0  # The example can't be applied.
+    assert web.get("/api/tuning").json()["sent"] == 0
     monkeypatch.setattr(learn, "rows", lambda runs: sent(25, 10) + sent(25, 1, closeness="their_team"))
     assert web.post("/api/tuning/apply").status_code == 200
     r = start(web)

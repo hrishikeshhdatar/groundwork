@@ -5,7 +5,7 @@
 - Open the link a few minutes early. Check that `/healthz` says `true` for `ai`, `search` and `keeps_runs`.
 - Run each example below once. Read the drafts, because a live AI words them differently each time.
 - Pick two live prospects you have already tried that day.
-- A new browser starts with an empty dashboard. Press "Fill it with the examples" first.
+- A new browser starts with eleven example runs on the dashboard. Each one says it's an example.
 - The live limit is 20 runs per browser and 30 in all per day, to protect the free search credits. Don't use them up on the day itself.
 - Use your own voice. The brief asks for no AI voice, no slides and at most 5 minutes.
 

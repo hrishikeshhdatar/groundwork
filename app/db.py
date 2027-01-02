@@ -102,6 +102,10 @@ def open_ids(desk: str) -> list[str]:
     return [r[0] for r in q("SELECT id FROM runs WHERE desk=? AND status IN ('queued','working') ORDER BY created", desk)]
 
 
+def hand_over(before: str, desk: str) -> None:
+    q("UPDATE runs SET desk=? WHERE desk=?", desk, before)
+
+
 def move(run: dict, before: str, **changes) -> bool:
     """Changes a run only if nobody else has moved it on in the meantime."""
     run.update(changes)

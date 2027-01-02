@@ -53,7 +53,7 @@ class Brain:
         saved = self.case["ai"].get(task) or (self.case["ai"].get("cold") if task.startswith("cold:") else None)
         if saved is None:
             raise AIProblem("This saved example has no answer for that. It needs an AI key.")
-        await asyncio.sleep(config.PACE)
+        await asyncio.sleep(0 if self.run.get("shipped") else config.PACE)
         return shape.model_validate(cases.fill(saved, self.run))
 
 
@@ -112,6 +112,22 @@ def note(run: dict, who: str, what: str) -> None:
     run["history"].append({"at": time.time(), "who": who, "what": what})
 
 
+def keep(run: dict) -> None:
+    """Progress that somebody may be watching. Nobody watches the examples that are prepared in one go."""
+    if not run.get("shipped"):
+        db.save_run(run)
+
+
+async def prepare(desk: str, runs: list[dict]) -> int:
+    """Example runs, finished before anybody sees them. They're made on a desk no browser can name, then handed over together."""
+    aside = f"made:{desk}"
+    for run in runs:
+        run["shipped"] = True
+        await _work(aside, db.add_run(aside, run)["id"])
+    db.hand_over(aside, desk)
+    return len(runs)
+
+
 async def _work(desk: str, rid: str) -> None:
     async with _slots:
         run = db.get_run(desk, rid)
@@ -132,17 +148,17 @@ async def _work(desk: str, rid: str) -> None:
 
                 def say(text, tone="info", s=s):
                     s["log"].append({"text": text, "tone": tone, "ms": int((time.time() - s["at"]) * 1000)})
-                    db.save_run(run)
+                    keep(run)
 
-                db.save_run(run)
-                if run["mode"] == "saved":
+                keep(run)
+                if run["mode"] == "saved" and not run.get("shipped"):
                     await asyncio.sleep(config.PACE)  # Long enough to follow each step on screen.
                 async with asyncio.timeout(STEP_LIMIT if not config.HELD else max(5, min(STEP_LIMIT, 280 - (time.time() - begun)))):
                     await RUN[step](desk, run, say, Brain(run, say))
                 s["ms"] = int((time.time() - s["at"]) * 1000)
                 if s["state"] == "working":
                     s["state"] = "done"
-                db.save_run(run)
+                keep(run)
         except AIProblem as e:
             fail(run, step, str(e))
         except TimeoutError:

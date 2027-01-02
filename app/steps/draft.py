@@ -9,22 +9,23 @@ from ..llm import ask
 from ..shapes import ColdRead, DraftWritten, PlainEmail
 
 SHAPES = {
-    "email": """A first email, 50 to 80 words, four short sentences.
+    "email": """A first email, 45 to 75 words, four short sentences. The app puts “Hi” and their name above it and the signature below it.
 1. What they said or did, in your own short words. If these are their words, start with "You said" or "You talked about". Keep one telling word of theirs, not the whole sentence. Name the thing so it makes sense to someone who hasn't seen the page: “your old HR model”, not “your model”.
 2. A guess about one small, concrete thing this leaves hard in an ordinary week.
-3. What we do about exactly that, said the way you'd tell a friend. Don't copy S1. Use plain words for the part of it that fits here, and claim nothing S1 doesn't say.
-4. One question about how they handle it now, that they could answer from their phone in five words. The answer should tell you something, so don't ask when it started or if it's true.
-Subject: 2 to 6 words, lower case is fine, the way a colleague would type it.
+3. What we do about exactly that, said the way you'd tell a friend. Start it with our name, such as "At {company}, we …", because they've never heard of us. Don't copy S1. Use plain words for the part of it that fits here, and claim nothing S1 doesn't say.
+4. One easy question they can answer with yes or no: whether this would help them, tied to the topic. Never ask for a meeting, a call or a time.
+Subject: 2 to 5 words. Name the topic of sentence 1, and their company if it fits. Somebody who sees only the subject should know what it's about. Start with a capital letter. No question, no number, no offer, and not our name.
+Good: “Acme night shift handovers”, “Paper handovers on nights”. Bad: “your model”, “an idea”, “quick question”.
 
 An example for another product and person. Learn the tone, copy nothing
-"You said the night shift still does handovers on paper. I'd guess the day team then ends up phoning the ward to ask what a note means. We take the spoken handover and give them a short list per patient instead. Do most of those calls come in the first hour?"
-Stiff: "You stated that the night shift was still writing handovers on paper. My guess is that this creates communication challenges. Our product transforms spoken handovers into structured lists. How do you currently manage this process?" """,
-    "li_note": """A LinkedIn connection note. At most 180 characters in total, one or two short sentences. Only the fact about them and why you'd like to connect.
+"You said the night shift still does handovers on paper. I'd guess the day team then ends up phoning the ward to ask what a note means. At Wardly, we turn the spoken handover into a short list per patient. Would that help your night team?"
+Stiff: "You stated that the night shift was still writing handovers on paper. My guess is that this creates communication challenges. Our product transforms spoken handovers into structured lists. Would you be available for a 15-minute call?" """,
+    "li_note": """A LinkedIn connection note. At most 165 characters in total, one or two short sentences. Only the fact about them and why you'd like to connect.
 No pitch, no product name, no question needed. No subject.""",
     "li_message": """A LinkedIn message, 30 to 50 words, the way you'd type it on your phone. The fact about them in your own words, one short line on what we do about it, one easy question about the fact. No subject.
 For example, for another product: "Your ad for a night nurse says handovers are still on paper. We turn the spoken ones into a short list per patient. Does someone type the notes up later?" """,
     "followup": """A second email, 30 to 55 words, for someone who didn't answer the first. It must bring something new: the fact in this hook, which the first email didn't use.
-Don't mention that they didn't reply. One easy question. Subject: 2 to 6 plain words.""",
+Don't mention that they didn't reply. One easy yes or no question. Subject: 2 to 5 words that name the new topic, with a capital letter.""",
     "call": """What to say in the first 15 seconds of a call, 30 to 50 words, easy to say aloud in one breath per sentence. Who you are, the fact about them, then one open question about it. No subject.""",
 }
 
@@ -34,9 +35,9 @@ NO_PITCH = {
 1. What they said or did, in your own short words. If these are their words, start with "You said" or "You talked about".
 2. A guess about one small, concrete thing this leaves hard in an ordinary week.
 3. One question about sentence 1 that they could answer from their phone in five words.
-Subject: 2 to 6 words, the way a colleague would type it.""",
+Subject: 2 to 5 words that name the topic of sentence 1, and their company if it fits, with a capital letter.""",
     "li_message": """A LinkedIn message, 25 to 45 words, the way you'd type it on your phone. The fact about them, one short guess, one easy question about the fact. No subject.""",
-    "followup": """A second email, 30 to 50 words. It must bring something new: the fact in this hook. One short guess, one easy question. Don't mention that they didn't reply. Subject: 2 to 6 plain words.""",
+    "followup": """A second email, 30 to 50 words. It must bring something new: the fact in this hook. One short guess, one easy question. Don't mention that they didn't reply. Subject: 2 to 5 words that name the new topic, with a capital letter.""",
     "call": """What to say at the start of a call, right after giving your name, 25 to 45 words, easy to say aloud. The fact about them, then one open question about it. No subject. Don't write the greeting or a name.""",
 }
 
@@ -69,7 +70,7 @@ Rules
 - Write "you said" only if the hook says "their own words". For a talk or podcast you may write that they spoke about it.
 - If the source talks about companies or people in general, keep it general. Don't turn it into their own company's problem or say “your team”.
 - Don't praise them. Don't say you saw, read, noticed or came across anything.
-- Write to "you", never use their name in the text. No greeting, no sign-off, no exclamation marks, no long dashes, no links.
+- Write to "you", never use their name in the text. No greeting and no sign-off, because the app adds both. No no exclamation marks, no long dashes, no links.
 - Never "states that", "stated", "indicates", "regarding", "currently", "in order to", "utilize", "ensure", "process" or "solution". Say "Your ad says", not "Your ad states that".
 - No sentence over 22 words.
 - Short everyday words. Never: {never}.{style}
@@ -77,12 +78,29 @@ Rules
 
 COLD = """You are the person this message is addressed to. You don't know the sender. You read it on your phone between two meetings, and you have seen a thousand sales messages.
 Be honest and fair. Could it go to anyone in a similar job?
-Then choose what it feels like. homework: it starts from one specific thing about me and asks something only I could answer. One plain sentence about their product doesn't change that. pitch: it's mainly about their product or its benefits. template: the first sentence is general, or I'd get the same with another name. flattery: it praises me. creepy: it uses something private.
+Then choose what it feels like. homework: it starts from one specific thing about me and ends with one easy question. A greeting, a signature and an offer to stop writing are normal and don't make it a template. One plain sentence about their product doesn't change that. pitch: it's mainly about their product or its benefits. template: the first sentence is general, or I'd get the same with another name. flattery: it praises me. creepy: it uses something private.
 Then compare each sentence that has a source with that source.
 A sentence goes too far if it's stronger, wider or more certain than its source. It also goes too far if the source talks about companies in general and the sentence makes it about my own company or team. A guess is fine if it's phrased as one. A question goes too far if it takes for granted something that no source or guess in the message says."""
 
 
 _ASKS = re.compile(r"^(?:how|what|which|who|where|when|why|do|does|did|is|are|was|were|can|could|would|have|has)\b[^.?!]*\.$", re.I)
+
+
+_HELLO = re.compile(r"^(?:hi|hello|hey|dear)\b[^.!?\n]{0,40}?,\s*|^(?:hi|hello|hey|dear)(?: [^\s,.!?]+){0,3}[,.!]?$", re.I)
+_BYE = re.compile(r"^(?:best|thanks|thank you|cheers|regards|kind regards|best regards|warm regards|sincerely)\b.{0,40}$", re.I)
+
+
+def bare(sentences: list[dict]) -> list[dict]:
+    """The app adds the greeting and the signature. If the AI wrote them too, they'd stand there twice."""
+    if sentences:
+        t = _HELLO.sub("", sentences[0]["text"].strip())
+        sentences[0]["text"] = t[:1].upper() + t[1:]
+    return [s for i, s in enumerate(sentences) if s["text"].strip() and not (i == len(sentences) - 1 and _BYE.match(s["text"].strip()) and "?" not in s["text"])]
+
+
+def titled(subject: str) -> str:
+    s = subject.strip().strip("“”\"'").rstrip(".")
+    return s[:1].upper() + s[1:]
 
 
 def tidy(sentences: list[dict]) -> list[dict]:
@@ -129,7 +147,7 @@ def voice(samples: list[str]) -> str:
 def system(channel: str, seller: dict, care: dict | None) -> str:
     skipped = not seller["one_line"]
     return SYSTEM.format(sender=seller["sender"] or "a rep", company=seller["company"] or "a company they haven't named", one_line=seller["one_line"] or "Nothing. The rep hasn't said what they sell.",
-                         shape=NO_PITCH.get(channel, SHAPES[channel]) if skipped else SHAPES[channel],
+                         shape=(NO_PITCH.get(channel, SHAPES[channel]) if skipped else SHAPES[channel]).replace("{company}", seller["company"]),
                          proofs="Never write “we”, “us” or “our”. Offer nothing, and don't hint at a product. The rep adds that." if skipped else
                          "\n".join(f"S{i}: {p}" for i, p in enumerate(seller["proofs"], 2)) or "We have no proven results to mention. Claim none.",
                          style=voice(seller.get("style") or []) + lessons(seller.get("learned") or []), never="; ".join(drafts.WORN_OUT[:14] + seller["never_say"]),
@@ -169,17 +187,17 @@ def nearby(around: dict) -> str:
     return "\n\nKeep in mind\n" + "\n".join(f"- {x}" for x in out) if out else ""
 
 
-def context(person: dict, hook: dict, seller: dict, care: dict | None, extra: list[str], vouched=False, around: dict | None = None) -> dict:
+def context(person: dict, hook: dict, seller: dict, care: dict | None, extra: list[str], vouched=False, around: dict | None = None, channel: str = "email") -> dict:
     around = around or {}
     return {"evidence": sources(hook, seller), "known": [person["name"], person["role"], person["company"], seller["company"], seller["sender"], hook.get("source_title", ""), *extra],
             "person": person, "seller": seller["company"], "own_words": [hook["id"]] if hook["said"] else [], "hook": hook["id"], "offer": seller["one_line"],
-            "avoid": care["avoid"] if care else [], "never_say": seller["never_say"], "vouched": vouched, "no_seller": not seller["one_line"], "translated": bool(hook.get("english")),
+            "hello": drafts.frame(channel, person["name"], seller)["hello"], "signed": bool(seller["sender"]), "avoid": care["avoid"] if care else [], "never_say": seller["never_say"], "vouched": vouched, "no_seller": not seller["one_line"], "translated": bool(hook.get("english")),
             "rivals": [*seller.get("rivals", []), *([around["uses"]["product"]] if around.get("uses") else [])]}
 
 
 async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict, d: dict) -> list[dict]:
     src = sources(hook, seller)
-    body = f"You are {person['name']}, {person['role']} at {person['company']}.\nIt arrives as a {drafts.CHANNELS[channel]['label'].lower()}.\n\n{show(d)}\n\nSources\n" + "\n".join(
+    body = f"You are {person['name']}, {person['role']} at {person['company']}.\nIt arrives as a {drafts.CHANNELS[channel]['label'].lower()}.\n\n{(chr(10) + chr(10)).join(x for x in ('Subject: ' + d['subject'] if d['subject'] else '', drafts.whole(channel, d['sentences'], drafts.frame(channel, person['name'], seller))) if x)}\n\nSources\n" + "\n".join(
         f"- \"{s['text']}\" rests on: \"{src[s['source']]}\"" for s in d["sentences"] if s.get("source") in src)
     r = await brain.ask(f"cold:{channel}", ColdRead, COLD, body)  # The quick model. A different reader than the writer is an advantage here.
     far = next((x for x in d["sentences"] if r.goes_too_far and (r.goes_too_far.strip() in x["text"] or x["text"] in r.goes_too_far)), None)
@@ -196,12 +214,14 @@ async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict,
 
 async def write(brain, channel: str, person: dict, hook: dict, seller: dict, care: dict | None, *, change="", before=None, say=lambda *a: None, around: dict | None = None) -> dict:
     """Write, check, read cold. One rewrite if something is wrong. What's still wrong is shown, never hidden."""
-    ctx = context(person, hook, seller, care, [change] if change else [], around=around)
+    ctx = context(person, hook, seller, care, [change] if change else [], around=around, channel=channel)
     best, problems = None, []
     for attempt in range(2):
         r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care) + nearby(around or {}),
                             prompt(channel, person, hook, change, before if attempt == 0 else best, problems), write=True)
-        d = {"subject": r.subject.strip() if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
+        d = {"subject": titled(r.subject) if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
+        if channel != "call":
+            d["sentences"] = bare(d["sentences"])
         known = " ".join([*ctx["evidence"].values(), *ctx["known"]])
         d["subject"] = stray(d["subject"], known)
         for s in d["sentences"]:

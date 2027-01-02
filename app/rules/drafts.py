@@ -5,12 +5,50 @@ from .names import FUNCTIONS, name_parts, names_company
 from .text import norm, squash, words
 
 CHANNELS = {
-    "email": {"label": "Cold email", "min": 40, "max": 110, "chars": None, "subject": True, "question": True},
+    "email": {"label": "Cold email", "min": 35, "max": 100, "chars": None, "subject": True, "question": True},
     "li_note": {"label": "LinkedIn connection note", "min": 8, "max": 45, "chars": 200, "subject": False, "question": False},
     "li_message": {"label": "LinkedIn message", "min": 20, "max": 70, "chars": None, "subject": False, "question": True},
     "followup": {"label": "Follow-up email", "min": 20, "max": 70, "chars": None, "subject": True, "question": True},
     "call": {"label": "Call opener", "min": 15, "max": 70, "chars": None, "subject": False, "question": True},
 }
+
+_TITLE = re.compile(r"(?:dr|mr|mrs|ms|prof|professor|sir|shri|smt)\.?$", re.I)
+OPT_OUT = "Not relevant? Just tell me and I won't write again."
+
+
+def first_name(name: str) -> str:
+    """“K V Kamath” stays whole, because nobody is called K."""
+    parts = [w for w in (name or "").split() if not _TITLE.match(w)]
+    if not parts:
+        return ""
+    short = len(parts[0].strip(".")) < 2 or "." in parts[0] or len(parts) > 1 and len(parts[0]) < 4 and parts[0].isupper() and not name.isupper()
+    return " ".join(parts) if short else parts[0]
+
+
+def frame(channel: str, name: str, seller: dict) -> dict:
+    """The greeting, the sign-off and the way out. Code adds them, so no name is ever wrong, missing or left blank."""
+    mail, who = channel in ("email", "followup"), first_name(name)
+    hello = "" if channel == "call" or not who else f"Hi {who},"
+    if not mail:
+        return {"hello": hello, "bye": [], "out": ""}
+    more = [x.strip() for x in (seller.get("signature") or "").split("\n") if x.strip()]
+    return {"hello": hello, "bye": [x for x in ("Best,", seller.get("sender", ""), seller.get("company", ""), *more) if x], "out": OPT_OUT}
+
+
+def paragraphs(channel: str, lines: list) -> list[list]:
+    """What they said, then the guess and what we do, then the question."""
+    if channel == "email" and len(lines) > 2:
+        return [x for x in (lines[:1], lines[1:-1], lines[-1:]) if x]
+    return [lines]
+
+
+def whole(channel: str, sentences: list[dict], f: dict) -> str:
+    """The message as it's sent."""
+    body = "\n\n".join(" ".join(s["text"] for s in p) for p in paragraphs(channel, sentences))
+    if channel == "li_note":
+        return f"{f['hello']} {body}".strip()
+    return "\n\n".join(x for x in (f["hello"], body, "\n".join(f["bye"]), f["out"]) if x)
+
 
 WORN_OUT = ["i hope this finds you well", "hope this email finds you", "touch base", "circle back", "reaching out", "reach out",
             "came across", "quick question", "game changer", "synergy", "synergies", "revolutionize", "revolutionise", "cutting-edge",
@@ -209,7 +247,7 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
     if ctx.get("no_seller"):  # Without a line about a product, a good message is shorter.
         rule = {**rule, "min": min(rule["min"], 25)}
     if rule["chars"]:
-        full = len(body)
+        full = len(body) + (len(ctx["hello"]) + 1 if ctx.get("hello") else 0)
         add("length", f"{full} of {rule['chars']} characters", f"{full} characters. The most is {rule['chars']}." if full > rule["chars"] else
             ("Too short to say why you're writing." if n < rule["min"] else None))
     else:
@@ -252,12 +290,21 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
         bad = next((w for w in ctx["avoid"] if re.search(rf"\b{re.escape(norm(w))}", text)), None)
         add("care", "Stays clear of the bad news", f"“{bad}” could hurt right after that news." if bad else None)
 
+    # 9b. Addressed and signed
+    if "hello" in ctx and channel != "call":
+        add("addressed", "Greets them by name", None if ctx["hello"] else "There is no name to greet.", hard=False)
+    if rule["subject"] and "signed" in ctx:
+        add("signed", "Signed, with a way to say no", None if ctx["signed"] else "Nobody signs it. Add your name under “What you sell”.", hard=False)
+
     # 10. Subject line
     if rule["subject"]:
         k = len(subject.split())
         add("subject", "Subject line sounds like a colleague", "The subject is empty." if not k else (
-            f"The subject has {k} words. The most is 7." if k > 7 else (
-                "The subject pretends to be a reply." if re.match(r"\s*(?:re|fwd?)\s*:", subject, re.I) and channel != "followup" else None)))
+            f"The subject has {k} words. The most is 6, because short ones get opened more." if k > 6 else (
+                "The subject pretends to be a reply." if re.match(r"\s*(?:re|fwd?)\s*:", subject, re.I) else None)))
+        topic = {w[:5] for w in words(" ".join([body, ctx["person"]["company"], *(v for v_id, v in ctx["evidence"].items() if v_id == ctx["hook"])])) if len(w) > 3} | {w for w in words(ctx["person"]["company"]) if len(w) > 1}
+        vague = k < 2 or not any(w[:5] in topic or w in topic for w in words(subject) if len(w) > 1)
+        add("subject_topic", "Subject says what it's about", "The subject could be about anything. Name their company or the topic." if k and vague else None, hard=False)
     return out
 
 

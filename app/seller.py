@@ -110,6 +110,7 @@ def clean(raw: dict) -> dict:
     out["problems"] = problems or out["problems"]
     out["proofs"] = [str(p).strip()[:240] for p in (raw.get("proofs") if isinstance(raw.get("proofs"), list) else []) if str(p).strip()][:5]
     out["never_say"] = [str(p).strip()[:60] for p in many(raw.get("never_say")) if str(p).strip()][:40]
+    out["signature"] = "\n".join([x.strip()[:80] for x in str(raw.get("signature") or "").split("\n") if x.strip()][:4])
     out["rivals"] = [str(p).strip()[:60] for p in many(raw.get("rivals")) if len(str(p).strip()) > 1][:30]
     w = raw.get("weights") if isinstance(raw.get("weights"), dict) else {}
     for group, defaults in DEFAULT_WEIGHTS.items():

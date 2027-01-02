@@ -147,7 +147,16 @@ def test_an_empty_dashboard_can_be_filled_once(web):
     assert len(runs) == 11
     done = [settle(web, r["id"]) for r in runs]
     assert sorted(r["status"] for r in done) == ["held"] + ["question"] * 3 + ["ready"] * 6 + ["stopped"] and all(r["ai"] != "live" for r in done)
+    assert all(r["shipped"] for r in runs)
     assert web.post("/api/runs/examples").status_code == 422
+
+
+def test_a_new_visitor_gets_examples_once_and_not_after_deleting_them(web):
+    assert web.post("/api/runs/examples?first=1").json()["started"] == 11
+    assert all(r["status"] not in ("queued", "working", "failed") for r in web.get("/api/runs").json())
+    web.delete("/api/desk")
+    assert web.post("/api/runs/examples?first=1").json()["started"] == 0 and web.get("/api/runs").json() == []
+    assert web.post("/api/runs/examples").json()["started"] == 11
 
 
 def test_a_finding_filed_under_the_wrong_page_gets_the_right_date(web, world):

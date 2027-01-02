@@ -129,7 +129,7 @@
     ]
    },
    "draft:email": {
-    "subject": "after the HR model change",
+    "subject": "Freshworks HR model",
     "sentences": [
      {
       "text": "You said your existing HR model wasn't sustainable any longer.",
@@ -140,11 +140,11 @@
       "source": null
      },
      {
-      "text": "Loopback reads comments like that and shows you which problem to fix first.",
+      "text": "At Loopback, we read comments like that and show you which problem to fix first.",
       "source": "S1"
      },
      {
-      "text": "Do you mostly hear how it's going from the numbers, or from people?",
+      "text": "Would that help your HR team right now?",
       "source": null
      }
     ]
@@ -415,7 +415,7 @@
     ]
    },
    "draft:email": {
-    "subject": "the wrong audience problem",
+    "subject": "Selling to the wrong audience",
     "sentences": [
      {
       "text": "In June you spoke about great products that still fail because they're sold to the wrong audience.",
@@ -426,11 +426,11 @@
       "source": null
      },
      {
-      "text": "Loopback reads all of that and shows you which problem to fix first.",
+      "text": "At Loopback, we read all of that and show you which problem to fix first.",
       "source": "S1"
      },
      {
-      "text": "Who tells you first, customers or the pipeline?",
+      "text": "Is that worth a look for Freshworks?",
       "source": null
      }
     ]
@@ -614,7 +614,7 @@
     ]
    },
    "draft:email": {
-    "subject": "the same requests every week",
+    "subject": "Repeat requests from depot staff",
     "sentences": [
      {
       "text": "You said depot staff kept sending the same requests every week, and nobody could see the pattern.",
@@ -625,11 +625,11 @@
       "source": null
      },
      {
-      "text": "Loopback reads messages like those and shows you what to fix first.",
+      "text": "At Loopback, we read messages like those and show you what to fix first.",
       "source": "S1"
      },
      {
-      "text": "Do the requests still come in as free text?",
+      "text": "Would that help with the depot requests?",
       "source": null
      }
     ]
@@ -659,18 +659,18 @@
     ]
    },
    "draft:followup": {
-    "subject": "when drivers skip the survey",
+    "subject": "Drivers skipping the survey",
     "sentences": [
      {
       "text": "You also talked about drivers who stopped filling in the monthly survey, and what employee feedback you trust instead.",
       "source": "HOOK"
      },
      {
-      "text": "Loopback works on what people already write, so there is no survey to fill in.",
+      "text": "At Loopback, we work on what people already write, so there is no survey to fill in.",
       "source": "S1"
      },
      {
-      "text": "Which source do you trust most today?",
+      "text": "Would that suit your drivers better?",
       "source": null
      }
     ]
@@ -835,7 +835,7 @@
     ]
    },
    "draft:email": {
-    "subject": "which issues cause the tickets",
+    "subject": "Larkfield Pay support tickets",
     "sentences": [
      {
       "text": "Your ad for a Support Insights Lead says the team answers thousands of tickets a month and can't say which recurring issues cause them.",
@@ -846,11 +846,11 @@
       "source": null
      },
      {
-      "text": "Loopback reads them all and shows you what to fix first.",
+      "text": "At Loopback, we read them all and show you what to fix first.",
       "source": "S1"
      },
      {
-      "text": "Will the new lead start from tagged tickets, or the raw text?",
+      "text": "Would that help before the new lead starts?",
       "source": null
      }
     ]
@@ -1224,7 +1224,7 @@
     ]
    },
    "draft:email": {
-    "subject": "the first months in the new office",
+    "subject": "Hiring for the new office",
     "sentences": [
      {
       "text": "You're running the new Larkfield Pay office for its first months, on top of leading customer support.",
@@ -1235,11 +1235,11 @@
       "source": null
      },
      {
-      "text": "Shortlane reads them for you and puts the best ones on top, with the reason for each.",
+      "text": "At Shortlane, we read them for you and put the best ones on top, with the reason for each.",
       "source": "S1"
      },
      {
-      "text": "Are you hiring new people there, or moving some of the current team?",
+      "text": "Would that help while you set the office up?",
       "source": null
      }
     ]
@@ -1420,7 +1420,7 @@
     ]
    },
    "draft:email": {
-    "subject": "hundreds of comments a week",
+    "subject": "Kellmann customer comments",
     "sentences": [
      {
       "text": "You said your team reads hundreds of customer comments every week, and nobody can tell which problem comes up most.",
@@ -1431,11 +1431,11 @@
       "source": null
      },
      {
-      "text": "Loopback reads comments like that and shows you which problem to fix first.",
+      "text": "At Loopback, we read comments like that and show you which problem to fix first.",
       "source": "S1"
      },
      {
-      "text": "Who decides today what gets fixed?",
+      "text": "Would a list like that help your team?",
       "source": null
      }
     ]
@@ -1556,7 +1556,7 @@
     ]
    },
    "draft:email": {
-    "subject": "the same onboarding questions",
+    "subject": "Repeat onboarding questions",
     "sentences": [
      {
       "text": "You said your people team gets the same questions in every onboarding and still can't see a pattern.",
@@ -1567,11 +1567,11 @@
       "source": null
      },
      {
-      "text": "Loopback reads questions like that and shows you what to fix first.",
+      "text": "At Loopback, we read questions like that and show you what to fix first.",
       "source": "S1"
      },
      {
-      "text": "Do they come in by chat, or in person?",
+      "text": "Would that help your people team?",
       "source": null
      }
     ]
