@@ -114,3 +114,14 @@ def test_the_broad_product_covers_most_departments():
     for _, s in READY.values():
         assert {f for p in s["problems"] for f in p["functions"]} <= set(names.FUNCTIONS)
     assert len({f for p in READY["routine"][1]["problems"] for f in p["functions"]}) >= 12
+
+
+def test_a_short_linkedin_message_names_the_sender_and_is_not_asked_to_guess():
+    from app.seller import READY
+    from app.steps import draft
+    s = READY["routine"][1]
+    assert "At Tasklantern, we" in draft.system("li_message", {**s, "proofs": [], "never_say": []}, None)
+    hook = {"id": "H1", "kind": "their_team", "when": "9 days ago", "quote": "We answer tickets by hand.", "said": False, "why": "x", "problem": ""}
+    who = {"name": "Meera Nair", "role": "Head of Customer Support", "company": "Larkfield Pay"}
+    assert "If you guess" not in draft.prompt("li_message", who, hook)
+    assert "If you guess" in draft.prompt("li_message", who, hook, sells=False) and "If you guess" in draft.prompt("email", who, hook)

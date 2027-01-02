@@ -22,8 +22,9 @@ An example for another product and person. Learn the tone, copy nothing
 Stiff: "You stated that the night shift was still writing handovers on paper. My guess is that this creates communication challenges. Our product transforms spoken handovers into structured lists. Would you be available for a 15-minute call?" """,
     "li_note": """A LinkedIn connection note. At most 165 characters in total, one or two short sentences. Only the fact about them and why you'd like to connect.
 No pitch, no product name, no question needed. No subject.""",
-    "li_message": """A LinkedIn message, 30 to 50 words, the way you'd type it on your phone. The fact about them in your own words, one short line on what we do about it, one easy question about the fact. No subject.
-For example, for another product: "Your ad for a night nurse says handovers are still on paper. We turn the spoken ones into a short list per patient. Does someone type the notes up later?" """,
+    "li_message": """A LinkedIn message, 30 to 50 words, the way you'd type it on your phone. Three sentences in this order: the fact about them in your own words, what we do about exactly that, and one easy question they can answer with yes or no. There's no room for a guess, so leave it out. No subject.
+Start sentence 2 with our name, such as “At {company}, we …”, because nothing else in the message says who we are. If S1 lists several things, name only the one that fits the fact, never the general phrase.
+For example, for another product: "Your ad for a night nurse says handovers are still on paper. At Wardly, we turn the spoken ones into a short list per patient. Would that help your night team?" """,
     "followup": """A second email, 30 to 55 words, for someone who didn't answer the first. It must bring something new: the fact in this hook, which the first email didn't use.
 Don't mention that they didn't reply. One easy yes or no question. Subject: 2 to 5 words that name the new topic, with a capital letter.""",
     "call": """What to say in the first 15 seconds of a call, 30 to 50 words, easy to say aloud in one breath per sentence. Who you are, the fact about them, then one open question about it. No subject.""",
@@ -167,7 +168,7 @@ def _level(person: dict) -> str:
     return ""
 
 
-def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None, worded: str = "") -> str:
+def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None, worded: str = "", sells: bool = True) -> str:
     whose = {"own_words": "their own words", "they_discussed": "a talk or podcast they were on", "their_action": "something they did", "their_team": "their own team", "their_company": "their company"}[hook["kind"]]
     if "linkedin.com/posts" in hook.get("url", "") and hook["said"]:
         whose = "a LinkedIn post they wrote, so “you wrote” is right"
@@ -180,7 +181,7 @@ def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dic
         out.append(f"Say what we do in new words. Don't use this phrase or most of it: “{' '.join(worded.rstrip('.').split()[-9:])}”.")
     if level := _level(person):
         out.append(level)
-    if channel in ("email", "li_message", "followup"):
+    if channel in ("email", "followup") or channel == "li_message" and not sells:
         out.append(f"If you guess, word it this time with “{opener(person['name'], channel)}” or something close to it.")
     if before:
         out.append("The version so far\n" + show(before))
@@ -245,7 +246,7 @@ async def write(brain, channel: str, person: dict, hook: dict, seller: dict, car
     best, problems = None, []
     for attempt in range(TRIES):
         r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care) + nearby(around or {}),
-                            prompt(channel, person, hook, change, before if attempt == 0 else best, problems, seller["one_line"] if channel in ("email", "li_message", "followup") else ""), write=True)
+                            prompt(channel, person, hook, change, before if attempt == 0 else best, problems, seller["one_line"] if channel in ("email", "li_message", "followup") else "", bool(seller["one_line"])), write=True)
         d = {"subject": titled(r.subject) if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
         if channel != "call":
             d["sentences"] = bare(d["sentences"])
