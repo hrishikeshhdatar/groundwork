@@ -575,6 +575,9 @@ async def _draft(desk, run, say, brain):
                 run["pick"], d = other["id"], second
                 note(run, "AI", f"Used “{other['headline']}”, because “{hook['headline']}” didn't lead to what you sell")
     run["drafts"][ch] = d
+    used = next((h for h in run["hooks"] if h["id"] == run["pick"]), None)
+    if used and ch != "followup":  # The list of steps names the reason that's really in the message.
+        run["steps"]["hook"]["result"] = f"{used['headline']} ({used['points']['total']} points)"
     bad = [c for c in d["checks"] if not c["ok"]]
     finish(run, "draft", f"{len(d['checks']) - len(bad)} of {len(d['checks'])} checks passed" + ((", after one rewrite" if d["rewrites"] == 1 else f", after {d['rewrites']} rewrites") if d["rewrites"] else ""))
     note(run, "AI", f"Wrote the {drafts.CHANNELS[ch]['label']}")
