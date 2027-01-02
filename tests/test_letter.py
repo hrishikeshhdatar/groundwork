@@ -43,3 +43,32 @@ def test_what_leaves_the_app_is_the_whole_message(web, world):
     assert d["full"].startswith("Hi Jo,\n\n") and "Best,\nAarav\nLoopback" in d["full"]
     web.post(f"/api/runs/{r['id']}/approve", json={})
     assert "Hi Jo," in web.get("/api/export.csv").text and drafts.OPT_OUT in web.get("/api/export.csv").text
+
+
+QUOTE = {"H1": "As a support leader, one thing you try and avoid is the need to rip out your helpdesk solution unless there are very obvious benefits."}
+
+
+@pytest.mark.parametrize("first,ok", [("You wrote about using your own technology to transform customer support.", False), ("You said you'd only rip out a helpdesk for very obvious benefits.", True)])
+def test_a_topic_is_not_a_detail(first, ok):
+    lines = [{"text": first, "source": "H1"}, *GOOD[1:]]
+    c = next(c for c in drafts.check("email", "Ripping out a helpdesk", lines, {**CTX, "evidence": {**CTX["evidence"], **QUOTE}}) if c["key"] == "detail")
+    assert c["ok"] is ok
+
+
+def test_a_guess_from_nowhere_is_written_again(web, world):
+    from tests.test_live import COLD, DRAFT
+    set_up(world, ColdRead=[{**COLD, "guess_unrelated": True, "pointless_question": True}, COLD], DraftWritten=[DRAFT])
+    r = start(web)
+    assert r["drafts"]["email"]["rewrites"] == 1 and all(c["ok"] for c in r["drafts"]["email"]["checks"] if c["key"].startswith("cold"))
+    assert any("doesn't follow from the first sentence" in p for _, p in world["prompts"])
+
+
+def test_a_made_up_product_is_signed_with_your_own_name(web, world):
+    set_up(world)
+    assert web.put("/api/me", json={"value": "Hrishikesh <b>"}).json()["signs"] == "Hrishikesh b"
+    web.put("/api/me", json={"value": "Hrishikesh"})
+    assert "Best,\nHrishikesh\nLoopback" in start(web)["drafts"]["email"]["full"]
+
+
+def test_nobody_signs_with_a_blank():
+    assert drafts.frame("email", "Jo Park", {"sender": "", "company": ""})["bye"] == []

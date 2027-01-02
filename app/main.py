@@ -241,13 +241,15 @@ def sold(did: str, sid: str = "") -> dict:
     own = db.seller(did) or {}
     if own.get("tuned") and s["id"] != "own":
         s["weights"] = own["tuned"]
+    if own.get("me") and s["id"] != "own":  # Whoever tries a made-up product still signs with their own name.
+        s["sender"] = own["me"]
     return {**s, "style": own.get("style") or [], "learned": own.get("learned") or []}
 
 
 def keep_seller(did: str, **new) -> None:
     """How the rep writes and what they turned down belong to the desk, whatever it sells."""
     old = db.seller(did) or {}
-    db.save_seller(did, {**seller.opened(old), **{k: old[k] for k in ("style", "learned", "tuned") if old.get(k)}, **new})
+    db.save_seller(did, {**seller.opened(old), **{k: old[k] for k in ("style", "learned", "tuned", "me") if old.get(k)}, **new})
 
 
 def new_run(did: str, prospect: dict, channel: str, case: str | None = None, sells: dict | None = None, **more) -> dict:
@@ -322,7 +324,7 @@ def find(request: Request, rid: str) -> dict:
 def selling(did: str) -> dict:
     """Who can be chosen, who is, and the rep's own seller for the settings page."""
     saved = db.seller(did)
-    return {"sellers": seller.listed(saved), "pick": seller.opened(saved)["pick"], "seller": seller.opened(saved)["own"], "style": (saved or {}).get("style") or [], "learned": (saved or {}).get("learned") or []}
+    return {"sellers": seller.listed(saved), "pick": seller.opened(saved)["pick"], "seller": seller.opened(saved)["own"], "signs": (saved or {}).get("me") or "", "style": (saved or {}).get("style") or [], "learned": (saved or {}).get("learned") or []}
 
 
 def me_of(request: Request) -> dict | None:
@@ -1119,6 +1121,14 @@ def pick_seller(request: Request, body: Act):
     sold(did, body.value or "?")
     keep_seller(did, pick=body.value)
     return selling(did)
+
+
+@app.put("/api/me")
+def my_name(request: Request, body: Act):
+    """Who signs, for the made-up products and for messages without one."""
+    name = re.sub(r"[^\w .'’-]", "", body.value).strip()[:60]
+    keep_seller(request.state.desk, me=name)
+    return selling(request.state.desk)
 
 
 @app.post("/api/seller/read")

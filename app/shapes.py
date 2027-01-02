@@ -80,6 +80,9 @@ class Line(BaseModel):
 
 
 class DraftWritten(BaseModel):
+    detail: str = Field("", description="Think first. The most telling detail in the quote: the thing, number, choice or trade-off that only this person would recognise. Not the general topic.")
+    consequence: str = Field("", description="What that exact detail makes hard for somebody in this job, one cause and one effect. It has to follow from the detail without any other assumption.")
+    bridge: str = Field("", description="Why what we do helps with that consequence. If it only helps with something next to it, change the consequence to the part we do help with, as long as it still follows. Empty if we sell nothing.")
     subject: str = Field("", description="2 to 5 words that name the topic. Empty for LinkedIn messages and calls.")
     sentences: list[Line] = Field(description="One entry per sentence. No greeting and no sign-off.")
 
@@ -88,6 +91,10 @@ class ColdRead(BaseModel):
     could_go_to_anyone: bool = Field(description="True if it would still make sense with another name and company")
     reads_as: Literal["homework", "pitch", "template", "flattery", "creepy"]
     goes_too_far: str | None = Field(None, description="The sentence that claims more than its source, copied exactly. Null if all hold.")
+    vague_start: bool = Field(False, description="True if the first sentence names only a broad topic, such as transforming support or scaling with AI, and not the particular thing I said or did")
+    guess_unrelated: bool = Field(False, description="True if the guess doesn't follow from the first sentence, so I'd think: where did that come from?")
+    offer_misses: bool = Field(False, description="True if what they offer wouldn't help with what the first two sentences are about. False if they offer nothing.")
+    pointless_question: bool = Field(False, description="True if the question is trivia, could be looked up, or has nothing to do with the problem they just described. Asking if it would help is fine.")
     fix: str | None = Field(None, description="The one change that would help most. Null if it's fine.")
 
 

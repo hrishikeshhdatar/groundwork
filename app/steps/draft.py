@@ -10,12 +10,12 @@ from ..shapes import ColdRead, DraftWritten, PlainEmail
 
 SHAPES = {
     "email": """A first email, 45 to 75 words, four short sentences. The app puts “Hi” and their name above it and the signature below it.
-1. What they said or did, in your own short words. If these are their words, start with "You said" or "You talked about". Keep one telling word of theirs, not the whole sentence. Name the thing so it makes sense to someone who hasn't seen the page: “your old HR model”, not “your model”.
-2. A guess about one small, concrete thing this leaves hard in an ordinary week.
+1. The detail you chose, in your own short words. If these are their words, start with "You said" or "You talked about". Keep one or two telling words of theirs, not the whole sentence. Name the thing so it makes sense to someone who hasn't seen the page: “your old HR model”, not “your model”. A topic isn't enough: “You said you'd only rip out a helpdesk for very obvious benefits”, not “You wrote about helpdesk solutions”.
+2. A guess at the consequence: one small, concrete thing that exact detail leaves hard. The reader should think “yes, that follows”. Don't jump to another problem because our product solves it.
 3. What we do about exactly that, said the way you'd tell a friend. Start it with our name, such as "At {company}, we …", because they've never heard of us. Don't copy S1. Use plain words for the part of it that fits here, and claim nothing S1 doesn't say.
 4. One easy question they can answer with yes or no: whether this would help them, tied to the topic. Never ask for a meeting, a call or a time.
-Subject: 2 to 5 words. Name the topic of sentence 1, and their company if it fits. Somebody who sees only the subject should know what it's about. Start with a capital letter. No question, no number, no offer, and not our name.
-Good: “Acme night shift handovers”, “Paper handovers on nights”. Bad: “your model”, “an idea”, “quick question”.
+Subject: 2 to 5 words. Name the topic of sentence 1, and their company if it fits. Somebody who sees only the subject should know what it's about. Words a person would type, not a row of keywords. Start with a capital letter. No question, no number, no offer, and not our name.
+Good: “Acme night shift handovers”, “Paper handovers on nights”. Bad: “your model”, “an idea”, “Acme customer support AI”.
 
 An example for another product and person. Learn the tone, copy nothing
 "You said the night shift still does handovers on paper. I'd guess the day team then ends up phoning the ward to ask what a note means. At Wardly, we turn the spoken handover into a short list per patient. Would that help your night team?"
@@ -31,10 +31,11 @@ Don't mention that they didn't reply. One easy yes or no question. Subject: 2 to
 
 # For a rep who skipped “What you sell”. The message then says nothing about a product, because anything it said would be invented.
 NO_PITCH = {
-    "email": """A first email, 35 to 60 words, three short sentences.
-1. What they said or did, in your own short words. If these are their words, start with "You said" or "You talked about".
-2. A guess about one small, concrete thing this leaves hard in an ordinary week.
-3. One question about sentence 1 that they could answer from their phone in five words.
+    "email": """A first email, 30 to 60 words, three short sentences. It opens a conversation and sells nothing. The app puts “Hi” and their name above it and the signature below it.
+1. The detail you chose, in your own short words. If these are their words, start with "You said" or "You talked about". A topic isn't enough: “You said you'd only rip out a helpdesk for very obvious benefits”, not “You wrote about helpdesk solutions”.
+2. A guess at the consequence: one decision or trade-off that exact detail leaves them with. The reader should think “yes, that follows”.
+3. One question about how they handle that consequence. It should be something only they can answer and would enjoy answering. Never ask for a fact that could be looked up, such as who built it or when it started.
+For example: "You said the night shift still does handovers on paper. I'd guess the hard part is knowing which notes the day team can trust. How do you decide what has to be said out loud?"
 Subject: 2 to 5 words that name the topic of sentence 1, and their company if it fits, with a capital letter.""",
     "li_message": """A LinkedIn message, 25 to 45 words, the way you'd type it on your phone. The fact about them, one short guess, one easy question about the fact. No subject.""",
     "followup": """A second email, 30 to 50 words. It must bring something new: the fact in this hook. One short guess, one easy question. Don't mention that they didn't reply. Subject: 2 to 5 words that name the new topic, with a capital letter.""",
@@ -60,6 +61,7 @@ The message
 {shape}
 
 Rules
+- Before you write, fill in detail, consequence and bridge. The message says exactly those, in that order.
 - Everything you state about them must be in the hook's quote or the title of its page. No other names, numbers or facts.
 - Give each sentence the id of the source it states: the hook's id, or S1, S2… for us. Null for guesses and questions.
 - If the hook is their own words, sentence 1 must credit them with "you". For a job ad, write "Your ad for …". For company news, name what the company did. For something they did, say it plainly, such as "You're running …" or "You moved …". Never write that news, a page or an article "stated" or "said" it.
@@ -77,7 +79,8 @@ Rules
 {care}"""
 
 COLD = """You are the person this message is addressed to. You don't know the sender. You read it on your phone between two meetings, and you have seen a thousand sales messages.
-Be honest and fair. Could it go to anyone in a similar job?
+Be honest and fair. Read it in order, as one line of thought. Does sentence 1 name the particular thing you said or did, or only a topic? Does the guess follow from it? Would what they offer help with exactly that? Is the question worth your answer?
+Could it go to anyone in a similar job?
 Then choose what it feels like. homework: it starts from one specific thing about me and ends with one easy question. A greeting, a signature and an offer to stop writing are normal and don't make it a template. One plain sentence about their product doesn't change that. pitch: it's mainly about their product or its benefits. template: the first sentence is general, or I'd get the same with another name. flattery: it praises me. creepy: it uses something private.
 Then compare each sentence that has a source with that source.
 A sentence goes too far if it's stronger, wider or more certain than its source. It also goes too far if the source talks about companies in general and the sentence makes it about my own company or team. A guess is fine if it's phrased as one. A question goes too far if it takes for granted something that no source or guess in the message says."""
@@ -207,16 +210,25 @@ async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict,
     out = [{"key": "cold_anyone", "label": "Reader: written for me", "ok": not r.could_go_to_anyone, "problem": "Someone else in this job could get the same message." if r.could_go_to_anyone else None, "hard": False},
            {"key": "cold_tone", "label": "Reader: feels like homework, not a pitch", "ok": not tone, "problem": tone, "hard": False},
            {"key": "cold_far", "label": "Reader: claims no more than it knows", "ok": not r.goes_too_far, "problem": f"“{r.goes_too_far}” goes further than its source." if r.goes_too_far else None, "hard": False}]
+    if channel != "li_note":
+        out += [{"key": k, "label": label, "ok": not wrong, "problem": problem if wrong else None, "hard": False} for k, label, wrong, problem in (
+            ("cold_detail", "Reader: starts with a detail, not a topic", r.vague_start, "The first sentence is about a topic. Name the particular thing they said or did."),
+            ("cold_guess", "Reader: the guess follows", r.guess_unrelated and any(not s.get("source") and "?" not in s["text"] for s in d["sentences"]), "The guess doesn't follow from the first sentence. Say what that exact detail leads to."),
+            ("cold_fit", "Reader: the offer fits the problem", r.offer_misses and bool(seller["one_line"]), "What you sell doesn't help with what the message is about."),
+            ("cold_ask", "Reader: the question is worth answering", r.pointless_question and "?" in d["sentences"][-1]["text"], "The question has nothing to do with the problem. Ask about that, or if this would help."))]
     if r.fix and any(not c["ok"] for c in out):
         out[-1 if r.goes_too_far else 0]["fix"] = r.fix
     return out
 
 
+TRIES = 3
+
+
 async def write(brain, channel: str, person: dict, hook: dict, seller: dict, care: dict | None, *, change="", before=None, say=lambda *a: None, around: dict | None = None) -> dict:
-    """Write, check, read cold. One rewrite if something is wrong. What's still wrong is shown, never hidden."""
+    """Write, check, read cold. Up to two rewrites if something is wrong. What's still wrong is shown, never hidden."""
     ctx = context(person, hook, seller, care, [change] if change else [], around=around, channel=channel)
     best, problems = None, []
-    for attempt in range(2):
+    for attempt in range(TRIES):
         r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care) + nearby(around or {}),
                             prompt(channel, person, hook, change, before if attempt == 0 else best, problems), write=True)
         d = {"subject": titled(r.subject) if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
@@ -238,7 +250,7 @@ async def write(brain, channel: str, person: dict, hook: dict, seller: dict, car
         if not bad:
             break
         problems = [c["problem"] for c in bad] + [c["fix"] for c in bad if c.get("fix")]
-        if attempt == 0:
+        if attempt < TRIES - 1:
             say(f"Turned down: {problems[0]} Writing it again", "warn")
     best.pop("_score")
     return {**best, "channel": channel, "hook": hook["id"], "edited": False, "rewrites": attempt}

@@ -32,6 +32,8 @@ def frame(channel: str, name: str, seller: dict) -> dict:
     if not mail:
         return {"hello": hello, "bye": [], "out": ""}
     more = [x.strip() for x in (seller.get("signature") or "").split("\n") if x.strip()]
+    if not seller.get("sender"):
+        return {"hello": hello, "bye": [], "out": OPT_OUT}
     return {"hello": hello, "bye": [x for x in ("Best,", seller.get("sender", ""), seller.get("company", ""), *more) if x], "out": OPT_OUT}
 
 
@@ -92,6 +94,18 @@ def _names(sentence: str) -> list[str]:
             if i and re.match(r"[A-Z][\w&.\-]+$", w) and w not in _FREE:
                 out.append(w)
     return out
+
+
+# Words that fit any company. “You wrote about using technology to transform customer support” says nothing about anybody.
+_BROAD = {w[:5] for w in """about using used with your their they from that this have more most make makes made what when where which into over some very really still just also like need needs want work works working way ways thing things
+customer customers support service services company companies business team teams people employee employees technology technologies tech digital transform transformation transforming improve improving better best growth growing scale scaling
+product products solution solutions experience experiences industry market leader leaders leadership success strategy strategic innovation future today wrote talked spoke said mentioned change changes changing help helps helping own""".split()}
+
+
+def telling(sentence: str, quote: str, skip: str) -> set[str]:
+    """The words of theirs that could only come from this source."""
+    out = {w[:5] for w in words(quote) if len(w) > 3} - _BROAD - {w[:5] for w in words(skip)}
+    return {w[:5] for w in words(sentence)} & out
 
 
 def _run(a: str, b: str) -> int:
@@ -212,6 +226,14 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
     used = [s for s in sentences if s.get("source") == ctx["hook"]]
     add("grounded", "Built on the chosen hook", None if used or ctx.get("vouched") else "No sentence uses the chosen hook.")
 
+    # 2a. A detail of theirs, not a topic
+    if used and not ctx.get("translated") and not ctx.get("vouched"):
+        quote = ctx["evidence"].get(ctx["hook"], "")
+        skip = f"{ctx['person']['name']} {ctx['person']['company']}"
+        can = telling(quote, quote, skip)
+        add("detail", "Names something particular they said or did", "It names a topic, not what they said about it. Use a word or two of theirs that nobody else would use."
+            if len(can) >= 3 and not any(telling(s["text"], quote, skip) for s in used) else None, hard=False)
+
     # 2b. A guess has to look like a guess
     bold = next((s["text"] for s in sentences if not s.get("source") and "?" not in s["text"] and _ABOUT_YOU.search(norm(s["text"])) and not _HEDGE.search(norm(s["text"]))), None)
     add("guess", "Guesses are worded as guesses", f"“{bold}” states something about them with no source." if bold and not ctx.get("vouched") else None)
@@ -294,7 +316,7 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
     if "hello" in ctx and channel != "call":
         add("addressed", "Greets them by name", None if ctx["hello"] else "There is no name to greet.", hard=False)
     if rule["subject"] and "signed" in ctx:
-        add("signed", "Signed, with a way to say no", None if ctx["signed"] else "Nobody signs it. Add your name under “What you sell”.", hard=False)
+        add("signed", "Signed, with a way to say no", None if ctx["signed"] else "Nobody signs it. Add your name where you choose what you sell.", hard=False)
 
     # 10. Subject line
     if rule["subject"]:

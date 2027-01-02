@@ -565,9 +565,18 @@ async def _draft(desk, run, say, brain):
     say(f"Writing a {drafts.CHANNELS[ch]['label'].lower() if ch != 'li_note' and ch != 'li_message' else drafts.CHANNELS[ch]['label']} on one hook")
     change = run.pop("change", "")
     d = await draft.write(brain, ch, run["person"], hook, s, run["care"], change=change, before=run["drafts"].get(ch), say=say, around=around_of(run))
+    misses = lambda x: any(c["key"] == "cold_fit" and not c["ok"] for c in x["checks"])
+    if misses(d) and ch != "followup" and not run["drafts"] and not run.get("picked"):  # A true reason that doesn't lead to what's sold. Another one may.
+        other = next((h for h in run["hooks"] if not h["failed"] and h["id"] != hook["id"] and not any(same_reason(h, c) for c in colleagues(desk, run))), None)
+        if other:
+            say(f"“{hook['headline']}” doesn't lead to what you sell after all. Trying “{other['headline']}”", "warn")
+            second = await draft.write(brain, ch, run["person"], other, s, run["care"], change=change, say=say, around=around_of(run))
+            if not misses(second) and not drafts.blocking(second["checks"]):
+                run["pick"], d = other["id"], second
+                note(run, "AI", f"Used “{other['headline']}”, because “{hook['headline']}” didn't lead to what you sell")
     run["drafts"][ch] = d
     bad = [c for c in d["checks"] if not c["ok"]]
-    finish(run, "draft", f"{len(d['checks']) - len(bad)} of {len(d['checks'])} checks passed" + (", after one rewrite" if d["rewrites"] else ""))
+    finish(run, "draft", f"{len(d['checks']) - len(bad)} of {len(d['checks'])} checks passed" + ((", after one rewrite" if d["rewrites"] == 1 else f", after {d['rewrites']} rewrites") if d["rewrites"] else ""))
     note(run, "AI", f"Wrote the {drafts.CHANNELS[ch]['label']}")
     run["next"] = "review"
 
