@@ -167,7 +167,7 @@ def _level(person: dict) -> str:
     return ""
 
 
-def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None) -> str:
+def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dict | None = None, problems: list[str] | None = None, worded: str = "") -> str:
     whose = {"own_words": "their own words", "they_discussed": "a talk or podcast they were on", "their_action": "something they did", "their_team": "their own team", "their_company": "their company"}[hook["kind"]]
     if "linkedin.com/posts" in hook.get("url", "") and hook["said"]:
         whose = "a LinkedIn post they wrote, so “you wrote” is right"
@@ -176,6 +176,8 @@ def prompt(channel: str, person: dict, hook: dict, change: str = "", before: dic
     out = [f"To: {person['name']}, {person['role']} at {person['company']}",
            f"Hook {hook['id']} ({whose}, {hook['when']})\nQuote: \"{hook['quote']}\"" + (f"\nIt isn't in English. It means: {hook['english']}\nWrite in English. Say what they said in your own words, without quotation marks." if hook.get("english") else "") + (f"\nTitle of the page: {hook['source_title']}" if hook.get("source_title") else "") + (f"\nCounted by code: {hook['extra']}" if hook.get("extra") else ""),
            f"Why it matters to them: {hook['why']}", *([f"The problem it points to: {hook['problem']}"] if hook["problem"] else [])]
+    if worded:  # Small models copy the end of the description every time, unless they're shown what not to copy.
+        out.append(f"Say what we do in new words. Don't use this phrase or most of it: “{' '.join(worded.rstrip('.').split()[-9:])}”.")
     if level := _level(person):
         out.append(level)
     if channel in ("email", "li_message", "followup"):
@@ -243,7 +245,7 @@ async def write(brain, channel: str, person: dict, hook: dict, seller: dict, car
     best, problems = None, []
     for attempt in range(TRIES):
         r = await brain.ask(f"draft:{channel}", DraftWritten, system(channel, seller, care) + nearby(around or {}),
-                            prompt(channel, person, hook, change, before if attempt == 0 else best, problems), write=True)
+                            prompt(channel, person, hook, change, before if attempt == 0 else best, problems, seller["one_line"] if channel in ("email", "li_message", "followup") else ""), write=True)
         d = {"subject": titled(r.subject) if drafts.CHANNELS[channel]["subject"] else "", "sentences": tidy([s.model_dump() for s in r.sentences if s.text.strip()])}
         if channel != "call":
             d["sentences"] = bare(d["sentences"])
