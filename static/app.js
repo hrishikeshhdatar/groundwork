@@ -83,7 +83,7 @@ function channelPicker(value = "auto") {
   return `<label>Kind of message<select name="channel"><option value="auto">Let the app suggest one</option>${Object.entries(boot.channels).filter(([k]) => k !== "followup").map(([k, v]) => `<option value="${k}"${k === value ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
 }
 // Step 1: what the rep sells. Step 2 starts with whatever is chosen here.
-const NONE = { id: "none", kind: "Skip this", company: "", one_line: "Only look for what's new with this person. The message then says nothing about a product.", problems: [] };
+const NONE = { id: "none", kind: "Skip this", company: "", one_line: "You only get an opening line and a question, not a sales email. Choose Feedback, Hiring or Finance to see a full one.", problems: [] };
 const sellerCalled = (id) => (id === "none" ? "no product" : boot.sellers.find((s) => s.id === id)?.company || "");
 let describing = !!kept.get("describing");
 const describe = (v) => { describing = v; if (v) kept.set("describing", 1); else kept.drop("describing"); };
@@ -336,6 +336,7 @@ function desk(run) {
   return `${coworkers(run)}${nearby(run)}<div class="desk"><section aria-label="Message"><div class="tabs" role="tablist">${tabs}</div><div class="sheet">
     ${run.advice ? `<p class="small quiet">${run.advice.channel === c ? "Suggested. " : `The app suggested: ${esc(boot.channels[run.advice.channel])}. `}${esc(run.advice.why)}</p>` : ""}
     ${run.seller.id === "none" ? '<p class="tip small gap">This only opens a conversation. You skipped what you sell, so it can\'t say why you\'re writing. For a full sales email, run it for a seller below.</p>' : ""}
+    ${!approved && !run.owner && run.seller.id !== "own" && ["email", "followup"].includes(c) && !d.frame.bye.length ? `<form id="sign" class="row gap-s"><label>Nobody signs this yet. Your first name<input name="value" required maxlength="60" autocomplete="given-name"></label><button class="btn">Sign it</button></form>` : ""}
     <div class="letter gap" id="letter">${letter(c, d, body)}</div>
     <form id="editor" class="stack hide">${d.subject || ["email", "followup"].includes(c) ? `<label>Subject<input name="subject" value="${esc(d.subject)}"></label>` : ""}<label>Message<textarea name="text" rows="8">${esc(d.sentences.map((s) => s.text).join(" "))}</textarea></label>${d.frame.hello ? `<p class="small quiet">“${esc(d.frame.hello)}”${d.frame.bye.length ? ' and the signature are added for you. Change the signature under <a href="/what-you-sell" data-go>What you sell</a>.' : " is added for you."}</p>` : ""}<label class="tick"><input type="checkbox" name="vouched"><span>I added facts the app can't see, and I vouch for them</span></label><div id="live"></div><div class="row"><button class="btn main">Save changes</button><button type="button" class="btn plain" id="cancel">Cancel</button></div></form>
     <div class="actions stack" id="actions">
@@ -403,6 +404,7 @@ function wire(run) {
   const id = run.id, post = (a, b = {}) => api(`/api/runs/${id}/${a}`, "POST", b), on = (s, f) => { const el = $(s); if (el) el.onclick = attempt(f); };
   const again = () => { clearTimeout(timer); return refresh(); };
   main.querySelectorAll("[data-answer]").forEach((b) => b.onclick = attempt(async () => { const r = await post("answer", { option: b.dataset.answer }); if (r.prefill) { sessionStorage.setItem("prefill", JSON.stringify(r.prefill)); go("/"); toast(r.say || "Add what you know about their new job."); } else if (r.id !== id) go(`/runs/${r.id}`); else await again(); }));
+  if ($("#sign")) $("#sign").onsubmit = attempt(async (e) => { await post("sign", { value: e.target.elements.value.value }); if (boot) boot.signs = e.target.elements.value.value; await again(); });
   if ($("#where")) $("#where").onsubmit = attempt(async (e) => { await post("answer", { option: "where", text: e.target.elements.text.value }); await again(); });
   main.querySelectorAll("[data-channel]").forEach((b) => b.onclick = attempt(async () => { if (b.dataset.channel !== run.channel) { await post("write", { channel: b.dataset.channel }); await again(); } }));
   main.querySelectorAll("[data-again]").forEach((b) => b.onclick = attempt(async () => go(`/runs/${(await post("again", { value: b.dataset.again })).id}`)));

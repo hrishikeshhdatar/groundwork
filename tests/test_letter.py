@@ -72,3 +72,31 @@ def test_a_made_up_product_is_signed_with_your_own_name(web, world):
 
 def test_nobody_signs_with_a_blank():
     assert drafts.frame("email", "Jo Park", {"sender": "", "company": ""})["bye"] == []
+
+
+@pytest.mark.parametrize("role,runs", [("Founder", "run the company"), ("Chairman, MD & CEO", "run the company"), ("Vice President, Support", "lead a department"), ("VP Customer Support", "lead a department"), ("Chief People Officer", "lead a department"), ("Support Analyst", "")])
+def test_the_guess_is_on_their_level(role, runs):
+    assert runs in draft._level({"role": role, "functions": []}) and bool(draft._level({"role": role})) is bool(runs)
+
+
+def test_exaggeration_is_noticed():
+    lines = [GOOD[0], {"text": "I imagine reading every single job application takes up your whole week.", "source": None}, *GOOD[2:]]
+    assert "calm" in {c["key"] for c in drafts.check("email", "Repeat requests", lines, CTX) if not c["ok"]}
+
+
+def test_a_slogan_is_no_reason(web, world):
+    from tests.test_live import FOUND
+    set_up(world, ResearchRead=[{"findings": [{**FOUND, "says": "belief"}]}])
+    r = start(web)
+    assert r["status"] == "held" and "belief or a slogan" in r["hooks"][0]["failed"]["why"]
+
+
+def test_a_missing_signature_can_be_added_on_the_message(web, world):
+    set_up(world)
+    web.post("/api/seller/pick", json={"value": "none"})
+    r = start(web)
+    ch = r["channel"]
+    assert not r["drafts"][ch]["frame"]["bye"]
+    assert web.post(f"/api/runs/{r['id']}/sign", json={"value": " "}).status_code == 422
+    r = web.post(f"/api/runs/{r['id']}/sign", json={"value": "Hrishikesh"}).json()
+    assert r["drafts"]["email"]["frame"]["bye"] == ["Best,", "Hrishikesh"] and web.get("/api/boot").json()["signs"] == "Hrishikesh"

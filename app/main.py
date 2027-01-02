@@ -885,6 +885,22 @@ async def act(request: Request, rid: str, action: str, body: Act):
             engine.note(run, me["name"] if me else "You", f"Approved the {drafts.CHANNELS[run['channel']]['label']}")
         db.save_run(run)
         return view(run)
+    if action == "sign":  # Skipped the name at the start. It goes on this message and on later ones.
+        name = signer(body.value)
+        if not name:
+            raise HTTPException(422, "Type your first name.")
+        if not run.get("seller") or run["seller"].get("id") == "own":
+            raise HTTPException(422, "Change who signs under “What you sell”.")
+        if engine.approved(run):
+            raise HTTPException(422, "A message in this run is approved. Choose “Change it” first.")
+        keep_seller(did, me=name)
+        run["seller"]["sender"] = name
+        for x in run["drafts"].values():
+            for c in x["checks"]:
+                if c["key"] == "signed":
+                    c.update(ok=True, problem=None)
+        db.save_run(run)
+        return view(run)
     if action == "sendback":
         if not run.get("asked"):
             raise HTTPException(422, "Nobody asked for an approval here.")
@@ -976,7 +992,7 @@ def stats(request: Request):
         for h in r["hooks"]:
             if h["failed"]:
                 k = {"quote": "Words not on the page", "who": "Wrong person or company", "era": "From an earlier job", "date": "No date", "age": "Too old", "decent": "Bad news",
-                     "role": "Not about their job", "fit": "Doesn't lead to what you sell", "language": "No translation", "points": "Too weak", "link": "Too far from what you sell"}.get(h["failed"]["gate"], "Another check")
+                     "role": "Not about their job", "fit": "Doesn't lead to what you sell", "language": "No translation", "points": "Too weak", "link": "Too far from what you sell", "concrete": "Only a belief or a slogan"}.get(h["failed"]["gate"], "Another check")
                 reasons[k] = reasons.get(k, 0) + 1
     sent = [d["reply"] for r in runs for d in r["drafts"].values() if d.get("reply")]
     count = lambda xs: {"sent": len(xs), "answered": sum(x["value"] in ("yes", "no") for x in xs), "yes": sum(x["value"] == "yes" for x in xs)}
@@ -1123,11 +1139,14 @@ def pick_seller(request: Request, body: Act):
     return selling(did)
 
 
+def signer(raw: str) -> str:
+    return re.sub(r"[^\w .'’-]", "", raw).strip()[:60]
+
+
 @app.put("/api/me")
 def my_name(request: Request, body: Act):
     """Who signs, for the made-up products and for messages without one."""
-    name = re.sub(r"[^\w .'’-]", "", body.value).strip()[:60]
-    keep_seller(request.state.desk, me=name)
+    keep_seller(request.state.desk, me=signer(body.value))
     return selling(request.state.desk)
 
 

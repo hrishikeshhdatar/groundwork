@@ -74,6 +74,7 @@ def _figures(text: str) -> set[str]:
 _QUANTITY = re.compile(r"\b(?:hundreds?|thousands?|millions?|billions?|lakhs?|crores?|dozens?|doubled|tripled|quadrupled|majority)\b", re.I)
 _PERCENT = re.compile(r"(\d[\d,.]*)\s?(?:%|per ?cent\b)", re.I)
 _HEDGE = re.compile(r"\b(?:guess|might|may|probably|likely|often|usually|if|could|imagine|wonder|suspect|sounds?|perhaps|tends?|i'd|curious|seems?|assum\w+|would|hunch|bet|chances)\b", re.I)
+_LOUD = re.compile(r"\b(?:every single|all day(?: long)?|all week|(?:your|the) (?:whole|entire) (?:day|week|month)|constantly|endless(?:ly)?|hours and hours|countless|nonstop|non-stop)\b", re.I)
 _ABOUT_YOU = re.compile(r"(?:^|[,;:] |\b(?:that|and|but|so|because|when|since|while|as) )you(?:r|rs|'re|'ve|'ll)?\b", re.I)
 _BLANK = re.compile(r"[\[{<][^\]}>]{1,40}[\]}>]|\bx{3,}\b|\blorem ipsum\b|\b(?:first ?name|company ?name)\b", re.I)
 _LINK = re.compile(r"https?://|\bwww\.|\b[a-z0-9-]+\.(?:com|io|ai|co|in|org|net|ly)\b(?:/|$|[\s.,;!?])", re.I)
@@ -237,6 +238,9 @@ def check(channel: str, subject: str, sentences: list[dict], ctx: dict) -> list[
     # 2b. A guess has to look like a guess
     bold = next((s["text"] for s in sentences if not s.get("source") and "?" not in s["text"] and _ABOUT_YOU.search(norm(s["text"])) and not _HEDGE.search(norm(s["text"]))), None)
     add("guess", "Guesses are worded as guesses", f"“{bold}” states something about them with no source." if bold and not ctx.get("vouched") else None)
+
+    loud = next((m for s in sentences if not re.match(r"H", s.get("source") or "") for m in [_LOUD.search(s["text"])] if m), None)
+    add("calm", "Doesn't exaggerate", f"“{loud.group(0)}” is more than anybody outside can know. Take it out." if loud and not ctx.get("vouched") else None, hard=False)
 
     # 3. "You said" only when they did
     problem = None

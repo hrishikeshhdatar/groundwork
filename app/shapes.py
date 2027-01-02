@@ -45,6 +45,8 @@ class Found(BaseModel):
     functions: list[Function] = Field(description="Departments whose daily work this changes")
     problem_id: str = Field(description="Id of the one problem we solve that it touches, or none")
     problem_words: str = Field("", description="The words inside the quote that show that problem, copied exactly. Empty if there are none.")
+    says: Literal["problem", "decision", "change", "plan", "number", "milestone", "belief", "other"] = Field("other", description="What the quote really gives. problem: something that isn't working or is hard. decision: a choice they made, and change: something that is different now. "
+        "plan: what they'll do next. number: a fact with a figure about today. milestone: a look back at how far they've come. belief: an opinion, a value, a mission or a slogan, without anything that happened.")
     sensitive: Bad = "none"
     earlier_job: bool = Field(False, description="True if it is about a job they had before this company")
     years_ago: bool = Field(False, description="True if it only tells how things were years ago")
@@ -92,7 +94,9 @@ class ColdRead(BaseModel):
     reads_as: Literal["homework", "pitch", "template", "flattery", "creepy"]
     goes_too_far: str | None = Field(None, description="The sentence that claims more than its source, copied exactly. Null if all hold.")
     vague_start: bool = Field(False, description="True if the first sentence names only a broad topic, such as transforming support or scaling with AI, and not the particular thing I said or did")
-    guess_unrelated: bool = Field(False, description="True if the guess doesn't follow from the first sentence, so I'd think: where did that come from?")
+    guess_assumes: str = Field("", description="What the guess takes for granted that the first sentence doesn't say, in a few words. Empty if nothing.")
+    wrong_desk: bool = Field(False, description="True if the guess says I do a task myself that somebody in my job would never do, such as a chief executive reading every application")
+    guess_unrelated: bool = Field(False, description="True if the guess doesn't follow from the first sentence, so I'd think: where did that come from? It's also true if what it assumes is a new subject, such as production speed after a sentence about eyesight")
     offer_misses: bool = Field(False, description="True if what they offer wouldn't help with what the first two sentences are about. False if they offer nothing.")
     pointless_question: bool = Field(False, description="True if the question is trivia, could be looked up, or has nothing to do with the problem they just described. Asking if it would help is fine.")
     fix: str | None = Field(None, description="The one change that would help most. Null if it's fine.")

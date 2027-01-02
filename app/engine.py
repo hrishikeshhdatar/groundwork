@@ -497,6 +497,7 @@ async def _hook(desk, run, say, brain):
         try:
             await research.doubt(brain, run["hooks"], seller_of(desk, run))
             run["doubted"] = True
+            run["hooks"].sort(key=research.order_of)
         except AIProblem:
             say("The second opinion on the step to your product didn't come through, so judge that yourself", "warn")
     best = [h for h in run["hooks"] if not h["failed"]]

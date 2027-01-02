@@ -97,7 +97,7 @@ CTX = {"evidence": {"H1": "We were sending the same requests every week, about 4
     (None, None), ("Your team has already moved off its old help desk.", "guess"), ("My guess is that your team feels it first.", None), ("See https://bit.ly/x for more.", "clean"), ("Hi {first_name}, this is for you.", "clean"),
     ("It costs millions of dollars.", "invented"), ("That is about 40% of them.", "invented"), ("As you argued, nobody reads them.", "guess")])
 def test_a_message_can_only_say_what_it_can_prove(line, key):
-    s = [{"text": "You said you were sending the same requests every week.", "source": "H1"}, {"text": "My guess is that sorting them by hand takes a little longer every single month, so the pattern only shows up late.", "source": None}]
+    s = [{"text": "You said you were sending the same requests every week.", "source": "H1"}, {"text": "My guess is that sorting them by hand takes a little longer every month, so the pattern only shows up late.", "source": None}]
     s += [{"text": line, "source": None}] if line else []
     s += [{"text": "Loopback reads feedback and ranks what to fix.", "source": "S1"}, {"text": "Do the same requests still come in every week?", "source": None}]
     wrong = {c["key"] for c in drafts.check("email", "the same requests", s, CTX) if not c["ok"]}
