@@ -58,7 +58,7 @@ FINANCE = {
 ROUTINE = {
     "company": "Tasklantern",
     "sender": "Aarav",
-    "one_line": "Tasklantern takes over routine office work, such as reading emails and documents, updating records and chasing approvals, and asks a person when something looks off.",
+    "one_line": "Tasklantern takes over routine office work, such as answering repeat requests, checking documents, updating records and chasing approvals, and asks a person when something looks off.",
     "problems": [
         {"id": "more_work_same_team", "name": "More work arriving than the team can take on without hiring", "functions": ["operations", "support", "finance", "people", "sales", "product", "engineering", "marketing"],
          "signals": ["headcount", "without hiring", "without scaling the team", "same team", "stretched", "volume", "workload", "backlog", "do more with less", "capacity", "efficiency", "productivity"]},
