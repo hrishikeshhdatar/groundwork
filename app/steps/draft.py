@@ -11,8 +11,8 @@ from ..shapes import ColdRead, DraftWritten, PlainEmail
 SHAPES = {
     "email": """A first email, 45 to 75 words, four short sentences. The app puts “Hi” and their name above it and the signature below it.
 1. The detail you chose, in your own short words. If these are their words, start with "You said" or "You talked about". Keep one or two telling words of theirs, not the whole sentence. Name the thing so it makes sense to someone who hasn't seen the page: “your old HR model”, not “your model”. A topic isn't enough: “You said you'd only rip out a helpdesk for very obvious benefits”, not “You wrote about helpdesk solutions”.
-2. A guess at the consequence: one small, concrete thing that exact detail leaves hard. The reader should think “yes, that follows”. Don't jump to another problem because our product solves it, and don't bring in a subject that isn't in the detail. Somebody senior doesn't do the task themselves, so say what reaches them or what it costs the company.
-3. What we do about exactly that, said the way you'd tell a friend. Start it with our name, such as "At {company}, we …", because they've never heard of us. Don't copy S1. Use plain words for the part of it that fits here, and claim nothing S1 doesn't say.
+2. A guess at the consequence: one small, concrete thing that exact detail leaves hard. The reader should think “yes, that follows”. Don't bring in a subject that isn't in the detail. Several things usually follow, so choose the one S1 would take away. For a product that chases approvals that's “people wait for a yes”, not “managers dislike the change”. Somebody senior doesn't do the task themselves, so say what reaches them or what it costs the company.
+3. How we take away exactly what sentence 2 describes, said the way you'd tell a friend. Start it with our name, such as "At {company}, we …", because they've never heard of us. Don't copy S1. Use plain words for the part of it that fits here, and claim nothing S1 doesn't say.
 4. One easy question they can answer with yes or no: whether this would help them, tied to the topic. Never ask for a meeting, a call or a time.
 Subject: 2 to 5 words. Name the topic of sentence 1, and their company if it fits. Somebody who sees only the subject should know what it's about. Words a person would type, not a row of keywords. Start with a capital letter. No question, no number, no offer, and not our name.
 Good: “Acme night shift handovers”, “Paper handovers on nights”. Bad: “your model”, “an idea”, “Acme customer support AI”.
@@ -79,7 +79,7 @@ Rules
 {care}"""
 
 COLD = """You are the person this message is addressed to. You don't know the sender. You read it on your phone between two meetings, and you have seen a thousand sales messages.
-Be honest and fair. Read it in order, as one line of thought. Does sentence 1 name the particular thing you said or did, or only a topic? Does the guess follow from it, without a new subject, and is it on your level? Would what they offer help with exactly that? Is the question worth your answer?
+Be honest and fair. Read it in order, as one line of thought. Does sentence 1 name the particular thing you said or did, or only a topic? Does the guess follow from it, without a new subject, and is it on your level? Suppose what they offer works perfectly. Is the problem in the guess gone then? If it only helps with something else in my department, it misses. Is the question worth your answer?
 Could it go to anyone in a similar job?
 Then choose what it feels like. homework: it starts from one specific thing about me and ends with one easy question. A greeting, a signature and an offer to stop writing are normal and don't make it a template. One plain sentence about their product doesn't change that. pitch: it's mainly about their product or its benefits. template: the first sentence is general, or I'd get the same with another name. flattery: it praises me. creepy: it uses something private.
 Then compare each sentence that has a source with that source.
@@ -229,7 +229,7 @@ async def cold_read(brain, channel: str, person: dict, hook: dict, seller: dict,
             ("cold_detail", "Reader: starts with a detail, not a topic", r.vague_start, "The first sentence is about a topic. Name the particular thing they said or did."),
             ("cold_guess", "Reader: the guess follows", r.guess_unrelated and any(not s.get("source") and "?" not in s["text"] for s in d["sentences"]), "The guess doesn't follow from the first sentence" + (f". It assumes: {r.guess_assumes.strip().rstrip('.')}" if r.guess_assumes.strip() else "") + ". Say what that exact detail leads to."),
             ("cold_desk", "Reader: the guess fits my job", r.wrong_desk, "Somebody in this job doesn't do that themselves. Say what reaches them, or what their team deals with."),
-            ("cold_fit", "Reader: the offer fits the problem", r.offer_misses and bool(seller["one_line"]), "What you sell doesn't help with what the message is about."),
+            ("cold_fit", "Reader: the offer fits the problem", r.offer_misses and bool(seller["one_line"]), "The guess stays just as true after what you sell has done its job. Guess something that follows from the detail and that S1 takes away."),
             ("cold_ask", "Reader: the question is worth answering", r.pointless_question and "?" in d["sentences"][-1]["text"], "The question has nothing to do with the problem. Ask about that, or if this would help."))]
     if r.fix and any(not c["ok"] for c in out):
         out[-1 if r.goes_too_far else 0]["fix"] = r.fix

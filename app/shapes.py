@@ -84,7 +84,7 @@ class Line(BaseModel):
 class DraftWritten(BaseModel):
     detail: str = Field("", description="Think first. The most telling detail in the quote: the thing, number, choice or trade-off that only this person would recognise. Not the general topic.")
     consequence: str = Field("", description="What that exact detail makes hard for somebody in this job, one cause and one effect. It has to follow from the detail without any other assumption.")
-    bridge: str = Field("", description="Why what we do helps with that consequence. If it only helps with something next to it, change the consequence to the part we do help with, as long as it still follows. Empty if we sell nothing.")
+    bridge: str = Field("", description="How what we do makes that consequence go away, not just something else in their department. If it only helps with something next to it, change the consequence to the part we do help with, as long as it still follows. Empty if we sell nothing.")
     subject: str = Field("", description="2 to 5 words that name the topic. Empty for LinkedIn messages and calls.")
     sentences: list[Line] = Field(description="One entry per sentence. No greeting and no sign-off.")
 
@@ -97,7 +97,7 @@ class ColdRead(BaseModel):
     guess_assumes: str = Field("", description="What the guess takes for granted that the first sentence doesn't say, in a few words. Empty if nothing.")
     wrong_desk: bool = Field(False, description="True if the guess says I do a task myself that somebody in my job would never do, such as a chief executive reading every application")
     guess_unrelated: bool = Field(False, description="True if the guess doesn't follow from the first sentence, so I'd think: where did that come from? It's also true if what it assumes is a new subject, such as production speed after a sentence about eyesight")
-    offer_misses: bool = Field(False, description="True if what they offer wouldn't help with what the first two sentences are about. False if they offer nothing.")
+    offer_misses: bool = Field(False, description="True if the problem in the guess would still be there after what they offer has worked perfectly. Sorting an inbox doesn't end meetings with unhappy managers, so that's true. False if they offer nothing.")
     pointless_question: bool = Field(False, description="True if the question is trivia, could be looked up, or has nothing to do with the problem they just described. Asking if it would help is fine.")
     fix: str | None = Field(None, description="The one change that would help most. Null if it's fine.")
 
