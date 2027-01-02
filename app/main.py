@@ -1150,6 +1150,13 @@ def my_name(request: Request, body: Act):
     return selling(request.state.desk)
 
 
+@app.get("/api/seller/example")
+def example_seller(request: Request):
+    """A filled-in form for “What you sell”. Nothing is saved until the rep saves it."""
+    me = (db.seller(request.state.desk) or {}).get("me")
+    return seller.clean({**seller.EXAMPLE, **({"sender": me} if me else {})})
+
+
 @app.post("/api/seller/read")
 async def read_seller(request: Request, body: Act):
     if len(body.text.strip()) < 30:

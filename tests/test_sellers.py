@@ -98,3 +98,11 @@ def test_a_stray_letter_never_reaches_a_prospect():
     assert stray("a ranked shortlist, with目 the reason for each place.", "English only") == "a ranked shortlist, with the reason for each place."
     assert stray("You spoke at Café Zürich – “well”, José.", "x") == "You spoke at Café Zürich – “well”, José."
     assert stray("You run 目黒 now, right?", "She runs 目黒") == "You run 目黒 now, right?" and stray("आप नया दफ़्तर चला रही हैं।", "x").startswith("आप")
+
+
+def test_the_sample_company_fills_the_form_and_can_be_saved(web):
+    s = web.get("/api/seller/example").json()
+    assert s["company"] == "Replydesk" and len(s["problems"]) == 3 and not s["proofs"]  # A made-up company has no results to claim.
+    assert web.get("/api/boot").json()["seller"] is None  # Looking at it saves nothing.
+    assert web.put("/api/seller", json=s).status_code == 200
+    assert web.get("/api/boot").json()["pick"] == "own"

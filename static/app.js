@@ -741,6 +741,7 @@ function sellerPage(draft) {
   const num = (g, k, l) => `<label>${l}<input type="number" min="0" max="60" data-g="${g}" data-k="${k}" value="${w[g][k]}"></label>`;
   main.innerHTML = `<h1>What you sell</h1><p class="lede">Every reason to write is judged against this. ${boot.pick === "own" ? "New runs use the product below." : boot.pick === "none" ? "You've skipped it for now, so new runs mention no product." : `New runs sell ${esc(sellerCalled(boot.pick))}, a made-up product.`} ${boot.pick === "own" ? "" : "Describe yours here, and saving it switches to it."} You can switch at any time on <a href="/" data-go>Find prospects</a>.</p>
   <p id="unsaved" class="tip gap row${draft ? "" : " hide"}"><span>You have changes that aren't saved yet. New runs use them once you press Save.</span><button type="button" class="btn plain" id="discard">Throw them away</button></p>
+  ${locked ? "" : `<p class="row gap"><button type="button" class="btn" id="example">Fill in a sample company</button><span class="small quiet">Replydesk, made up. Change what you like. Nothing is saved until you press Save.</span></p>`}
   <form id="read" class="sheet stack gap"><label>Describe your product and who buys it <span class="quiet">and let the AI fill in the rest for you to check</span><textarea name="text" placeholder="What it does, who it's for, and what they struggle with before they have it"></textarea></label><button class="btn" ${boot.keys.ai ? "" : "disabled"}>Fill in the form</button>${boot.keys.ai ? "" : '<p class="small quiet">Needs an AI key on this server. You can fill in the form by hand.</p>'}</form>
   <form id="seller" class="settings"><fieldset><legend>The basics</legend><div class="stack"><div class="pair"><label>Product or company<input name="company" value="${esc(s.company)}" required></label><label>Who signs<input name="sender" value="${esc(s.sender)}" required></label></div><label>What it does, in one sentence <span class="quiet">The message uses this almost word for word</span><input name="one_line" value="${esc(s.one_line)}" required></label>
   <label>Under your name in emails <span class="quiet">optional, up to four lines: job title, phone, postal address. Sales emails to the US must show a postal address</span><textarea name="signature" rows="2">${esc(s.signature || "")}</textarea></label>
@@ -758,6 +759,10 @@ function sellerPage(draft) {
   $("#more").onclick = () => { const n = main.querySelectorAll("[data-problem]").length; if (n < 8) $("#problems").insertAdjacentHTML("beforeend", problem({ id: `p${n + 1}`, name: "", signals: [], functions: [] }, n)); };
   $("#read").onsubmit = attempt(async (e) => { const r = await api("/api/seller/read", "POST", { text: e.target.text.value }); kept.drop("describe"); sellerPage(r); toast("Filled in. Check it, then save."); });
   keepForm($("#read"), "describe");
+  if ($("#example")) $("#example").onclick = attempt(async () => {
+    if (($("#unsaved").classList.contains("hide") ? boot.seller : true) && !confirm("Fill the form with a sample company? It replaces what's in the form now. What you saved earlier stays until you press Save.")) return;
+    sellerPage(await api("/api/seller/example")); toast("Filled in with a made-up company. Press Save to use it.");
+  });
   $("#discard").onclick = () => { kept.drop("seller"); sellerPage(); };
   const written = () => {
     const weights = structuredClone(w); main.querySelectorAll("[data-g]").forEach((i) => { weights[i.dataset.g][i.dataset.k] = Number(i.value); }); weights.enough = Number($("#enough").value);

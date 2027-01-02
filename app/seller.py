@@ -54,6 +54,24 @@ FINANCE = {
     ],
     "rivals": ["BlackLine", "Coupa", "FloQast", "Tipalti"],
 }
+# A filled-in form, to start from. Not one of the ready-made sellers, so saving it as your own doesn't show one twice.
+EXAMPLE = {
+    "company": "Replydesk",
+    "sender": "Aarav",
+    "signature": "Business Development",
+    "one_line": "Replydesk answers routine customer questions from a company's own help articles, and passes the rest to a person with a short summary.",
+    "problems": [
+        {"id": "repeat_questions", "name": "Support agents answering the same simple questions", "functions": ["support", "operations"],
+         "signals": ["tickets", "support volume", "contact reasons", "repeat questions", "first response time", "backlog", "customer queries", "headcount"]},
+        {"id": "growing_support", "name": "Customer numbers growing faster than the support team", "functions": ["support", "operations", "product"],
+         "signals": ["new market", "expansion", "new stores", "launch", "peak season", "scaling support", "24/7", "more customers"]},
+        {"id": "slow_answers", "name": "Customers complaining about slow answers", "functions": ["support", "marketing"],
+         "signals": ["response time", "csat", "customer complaints", "waiting time", "reviews", "customer experience"]},
+    ],
+    "proofs": [],
+    "never_say": ["chatbot", "replace your team"],
+    "rivals": ["Zendesk", "Intercom", "Freshdesk", "Ada"],
+}
 SKIPPED = {"company": "", "sender": "", "one_line": "", "problems": []}
 READY = {"loopback": ("Feedback", DEFAULT), "hiring": ("Hiring", HIRING), "finance": ("Finance", FINANCE)}
 
