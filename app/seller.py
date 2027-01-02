@@ -54,6 +54,27 @@ FINANCE = {
     ],
     "rivals": ["BlackLine", "Coupa", "FloQast", "Tipalti"],
 }
+# For a wide range of people: every department has routine work. Each problem names a situation, so the product is broad but the reason isn't.
+ROUTINE = {
+    "company": "Tasklantern",
+    "sender": "Aarav",
+    "one_line": "Tasklantern takes over routine office work, such as reading emails and documents, updating records and chasing approvals, and asks a person when something looks off.",
+    "problems": [
+        {"id": "more_work_same_team", "name": "More work arriving than the team can take on without hiring", "functions": ["operations", "support", "finance", "people", "sales", "product", "engineering", "marketing"],
+         "signals": ["headcount", "without hiring", "without scaling the team", "same team", "stretched", "volume", "workload", "backlog", "do more with less", "capacity", "efficiency", "productivity"]},
+        {"id": "opening_places", "name": "Setting up new stores, offices or countries by hand each time", "functions": ["operations", "retail", "finance", "people", "legal"],
+         "signals": ["new stores", "stores across", "new office", "new market", "expansion", "opening", "new city", "new country", "rollout", "new site", "franchise"]},
+        {"id": "manual_requests", "name": "People answering and passing on the same requests by hand", "functions": ["people", "support", "operations", "engineering"],
+         "signals": ["requests", "tickets", "HR service", "service model", "onboarding", "questions", "inbox", "recurring issues", "shared services", "helpdesk"]},
+        {"id": "paper_checks", "name": "Checking documents, invoices or forms one by one", "functions": ["finance", "operations", "legal", "quality", "clinical"],
+         "signals": ["invoices", "documents", "compliance", "audit", "reconciliation", "month end", "approvals", "contracts", "claims", "paperwork", "manual checks", "spreadsheets"]},
+        {"id": "after_a_deal", "name": "Moving records between systems after a merger or a new tool", "functions": ["operations", "finance", "engineering", "people", "sales"],
+         "signals": ["acquisition", "acquired", "merger", "integration", "migration", "new system", "consolidat", "rollout of", "CRM", "ERP"]},
+        {"id": "slow_follow_up", "name": "Leads, candidates or customers waiting because follow-up is manual", "functions": ["sales", "marketing", "people", "support", "academics"],
+         "signals": ["follow-up", "follow up", "response time", "leads", "pipeline", "applications", "waiting", "admissions", "slipping", "customer experience"]},
+    ],
+    "rivals": ["UiPath", "Automation Anywhere", "Zapier", "Workato", "Blue Prism"],
+}
 # A filled-in form, to start from. Not one of the ready-made sellers, so saving it as your own doesn't show one twice.
 EXAMPLE = {
     "company": "Replydesk",
@@ -73,7 +94,7 @@ EXAMPLE = {
     "rivals": ["Zendesk", "Intercom", "Freshdesk", "Ada"],
 }
 SKIPPED = {"company": "", "sender": "", "one_line": "", "problems": []}
-READY = {"loopback": ("Feedback", DEFAULT), "hiring": ("Hiring", HIRING), "finance": ("Finance", FINANCE)}
+READY = {"routine": ("Most teams", ROUTINE), "loopback": ("Feedback", DEFAULT), "hiring": ("Hiring", HIRING), "finance": ("Finance", FINANCE)}
 
 
 def default() -> dict:

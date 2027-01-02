@@ -62,7 +62,7 @@ def test_your_own_has_to_be_described_first(web):
         assert web.put("/api/seller", json={**OWN, gone: [] if gone == "problems" else " "}).status_code == 422
     assert web.put("/api/seller", json=OWN).status_code == 200
     b = web.get("/api/boot").json()
-    assert b["pick"] == "own" and [s["id"] for s in b["sellers"]] == ["loopback", "hiring", "finance", "own"]
+    assert b["pick"] == "own" and [s["id"] for s in b["sellers"]] == ["routine", "loopback", "hiring", "finance", "own"]
     web.post("/api/seller/pick", json={"value": "hiring"})
     assert web.get("/api/boot").json()["seller"]["company"] == "Tidy"  # Choosing another one doesn't throw yours away.
 
@@ -106,3 +106,11 @@ def test_the_sample_company_fills_the_form_and_can_be_saved(web):
     assert web.get("/api/boot").json()["seller"] is None  # Looking at it saves nothing.
     assert web.put("/api/seller", json=s).status_code == 200
     assert web.get("/api/boot").json()["pick"] == "own"
+
+
+def test_the_broad_product_covers_most_departments():
+    from app.rules import names
+    from app.seller import READY
+    for _, s in READY.values():
+        assert {f for p in s["problems"] for f in p["functions"]} <= set(names.FUNCTIONS)
+    assert len({f for p in READY["routine"][1]["problems"] for f in p["functions"]}) >= 12
